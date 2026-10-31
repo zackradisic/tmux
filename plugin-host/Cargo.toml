@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "host",
     "abi-types",
+    "bridge-codec",
     "sdk",
     "formkit",
     "listkit",
@@ -25,6 +26,7 @@ members = [
     "examples/services-probe",
     "examples/net-probe",
     "tools/index",
+    "tools/app",
 ]
 default-members = ["host"]
 

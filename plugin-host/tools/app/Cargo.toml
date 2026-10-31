@@ -1,0 +1,15 @@
+[package]
+name = "tmux2-app"
+version = "0.1.0"
+edition.workspace = true
+description = "JSON lines over stdio to a tmux2 server's plugin bridge: what a phone runs over ssh"
+
+[[bin]]
+name = "tmux2-app"
+path = "src/main.rs"
+
+[dependencies]
+base64 = "0.22"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tmux-bridge-codec = { path = "../../bridge-codec" }

@@ -10,6 +10,7 @@ crate-type = ["staticlib", "rlib"]
 
 [dependencies]
 tmux-plugin-abi = { path = "../abi-types" }
+tmux-bridge-codec = { path = "../bridge-codec" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 # Exact-pinned LTS line; all wasmtime API usage is confined to engine.rs and
