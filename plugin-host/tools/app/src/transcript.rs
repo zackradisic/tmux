@@ -202,6 +202,20 @@ fn state_of(text: &str) -> (Items, u64) {
     (items, complete as u64)
 }
 
+/// A live Claude session's `~/.claude/sessions/<pid>.json`, which names
+/// its Remote Control session.
+pub fn session_file(session: &str) -> Value {
+    let dir = std::path::Path::new(&std::env::var("HOME").unwrap_or_default()).join(".claude/sessions");
+    std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.path().extension().is_some_and(|x| x == "json"))
+        .filter_map(|e| serde_json::from_slice::<Value>(&std::fs::read(e.path()).ok()?).ok())
+        .find(|v| v["sessionId"].as_str() == Some(session))
+        .unwrap_or(Value::Null)
+}
+
 /// Every item of a transcript, and how many bytes of it are complete lines.
 pub fn load(path: &str) -> std::io::Result<(Vec<Value>, u64)> {
     let text = String::from_utf8_lossy(&std::fs::read(path)?).into_owned();

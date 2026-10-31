@@ -8,6 +8,7 @@
 //!   {"unsubscribe":"agents/changed"}
 //!   {"id":2,"follow":"/path/x.jsonl","tail":300} a transcript, then its growth
 //!   {"unfollow":"/path/x.jsonl"}
+//!   {"id":3,"session":"<claude session uuid>"}   its session file
 //! Out, one object per line:
 //!   {"id":1,"result":<json or string>}           pages joined
 //!   {"id":1,"error":"message"}
@@ -96,6 +97,11 @@ fn request(line: &str, bridge: &mut Bridge, st: &mut Session) -> Result<(), Stri
                 }
             });
         });
+        return Ok(());
+    }
+    if let Some(session) = v.get("session").and_then(Value::as_str) {
+        let id = v.get("id").cloned().unwrap_or(Value::Null);
+        emit(&st.out, &json!({ "id": id, "result": transcript::session_file(session) }));
         return Ok(());
     }
     if let Some(path) = v.get("unfollow").and_then(Value::as_str) {

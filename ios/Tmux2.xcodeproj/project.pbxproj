@@ -1,0 +1,84 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 77;
+	objects = {
+		A0000001 /* Project */ = {
+			isa = PBXProject;
+			buildConfigurationList = A0000010;
+			compatibilityVersion = "Xcode 15.3";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (en, Base);
+			mainGroup = A0000002;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (A0000020, A0000027, A0000028);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = A0000003;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (A0000004);
+		};
+		A0000002 = { isa = PBXGroup; children = (A0000005, A0000003); sourceTree = "<group>"; };
+		A0000003 = { isa = PBXGroup; children = (A0000006); name = Products; sourceTree = "<group>"; };
+		A0000005 = { isa = PBXFileSystemSynchronizedRootGroup; path = Tmux2; sourceTree = "<group>"; };
+		A0000006 = { isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Tmux2.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A0000004 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A0000011;
+			buildPhases = (A0000007, A0000008, A0000009);
+			buildRules = ();
+			dependencies = ();
+			fileSystemSynchronizedGroups = (A0000005);
+			name = Tmux2;
+			packageProductDependencies = (A0000021, A0000022, A0000023);
+			productName = Tmux2;
+			productReference = A0000006;
+			productType = "com.apple.product-type.application";
+		};
+		A0000007 = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		A0000008 = { isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (A0000024, A0000025, A0000026); runOnlyForDeploymentPostprocessing = 0; };
+		A0000009 = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		A0000024 = { isa = PBXBuildFile; productRef = A0000021; };
+		A0000025 = { isa = PBXBuildFile; productRef = A0000022; };
+		A0000026 = { isa = PBXBuildFile; productRef = A0000023; };
+		A0000020 = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/orlandos-nl/Citadel.git";
+			requirement = { kind = exactVersion; version = 0.12.1; };
+		};
+		A0000021 = { isa = XCSwiftPackageProductDependency; package = A0000020; productName = Citadel; };
+		A0000022 = { isa = XCSwiftPackageProductDependency; package = A0000027; productName = NIOSSH; };
+		A0000023 = { isa = XCSwiftPackageProductDependency; package = A0000028; productName = Crypto; };
+		A0000027 = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/Wellz26/swift-nio-ssh.git";
+			requirement = { kind = versionRange; minimumVersion = 0.3.4; maximumVersion = 0.4.0; };
+		};
+		A0000028 = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/apple/swift-crypto.git";
+			requirement = { kind = upToNextMajorVersion; minimumVersion = 3.0.0; };
+		};
+		A0000010 = { isa = XCConfigurationList; buildConfigurations = (A0000012, A0000013); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		A0000011 = { isa = XCConfigurationList; buildConfigurations = (A0000014, A0000015); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		A0000012 = { isa = XCBuildConfiguration; buildSettings = { GCC_OPTIMIZATION_LEVEL = 0; ONLY_ACTIVE_ARCH = YES; SDKROOT = iphoneos; SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; }; name = Debug; };
+		A0000013 = { isa = XCBuildConfiguration; buildSettings = { SDKROOT = iphoneos; SWIFT_COMPILATION_MODE = wholemodule; }; name = Release; };
+		A0000014 = { isa = XCBuildConfiguration; buildSettings = {
+			CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; ENABLE_PREVIEWS = YES; GENERATE_INFOPLIST_FILE = YES;
+			INFOPLIST_KEY_CFBundleDisplayName = tmux2; INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Connect to tmux2 servers on your network.";
+			INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+			IPHONEOS_DEPLOYMENT_TARGET = 26.0; LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+			MARKETING_VERSION = 0.1; PRODUCT_BUNDLE_IDENTIFIER = com.morphllm.tmux2; PRODUCT_NAME = "$(TARGET_NAME)";
+			SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; }; name = Debug; };
+		A0000015 = { isa = XCBuildConfiguration; buildSettings = {
+			CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; GENERATE_INFOPLIST_FILE = YES;
+			INFOPLIST_KEY_CFBundleDisplayName = tmux2; INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Connect to tmux2 servers on your network.";
+			INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+			IPHONEOS_DEPLOYMENT_TARGET = 26.0; LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+			MARKETING_VERSION = 0.1; PRODUCT_BUNDLE_IDENTIFIER = com.morphllm.tmux2; PRODUCT_NAME = "$(TARGET_NAME)";
+			SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; }; name = Release; };
+	};
+	rootObject = A0000001;
+}
