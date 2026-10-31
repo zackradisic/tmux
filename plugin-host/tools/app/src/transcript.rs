@@ -178,11 +178,24 @@ fn state_of(text: &str) -> (Items, u64) {
     let recs: Vec<Value> =
         text[..complete].lines().filter_map(|l| serde_json::from_str(l).ok()).collect();
     let keep = chain(&recs);
+    // The chain runs through one block of a message: parallel tool calls
+    // hang off each other, so a message's other blocks and their results
+    // are beside it. A result of a call not kept finds no item and is lost.
+    let message_id = |r: &Value| r["message"]["id"].as_str().map(str::to_string);
+    let kept_messages: HashSet<String> = recs
+        .iter()
+        .filter(|r| keep.contains(r["uuid"].as_str().unwrap_or_default()))
+        .filter_map(message_id)
+        .collect();
     let mut items = Items::default();
     let mut sink = Vec::new();
     for r in &recs {
-        let uuid = r.get("uuid").and_then(Value::as_str).unwrap_or_default();
-        if keep.contains(uuid) {
+        let in_chain = keep.contains(r["uuid"].as_str().unwrap_or_default());
+        let in_message = message_id(r).is_some_and(|m| kept_messages.contains(&m));
+        let is_result = r["message"]["content"]
+            .as_array()
+            .is_some_and(|c| c.iter().any(|b| b["type"].as_str() == Some("tool_result")));
+        if in_chain || in_message || is_result {
             apply(r, &mut items, &mut sink);
         }
     }
