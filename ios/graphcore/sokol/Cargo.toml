@@ -1,0 +1,10 @@
+# sokol_gfx + sokol_log only, from floooh/sokol-rust 093ad3f (the commit
+# ~/Code/optimizing-compilers pins). sokol_app is left out: SwiftUI owns
+# the window, and sokol-rust's build.rs cannot target iOS.
+[package]
+name = "sokol"
+version = "0.1.0"
+edition = "2021"
+
+[build-dependencies]
+cc = "1"

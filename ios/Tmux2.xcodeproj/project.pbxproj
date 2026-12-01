@@ -67,18 +67,36 @@
 		A0000013 = { isa = XCBuildConfiguration; buildSettings = { SDKROOT = iphoneos; SWIFT_COMPILATION_MODE = wholemodule; }; name = Release; };
 		A0000014 = { isa = XCBuildConfiguration; buildSettings = {
 			CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; ENABLE_PREVIEWS = YES; GENERATE_INFOPLIST_FILE = YES;
-			INFOPLIST_KEY_CFBundleDisplayName = tmux2; INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Connect to tmux2 servers on your network.";
+			INFOPLIST_KEY_CFBundleDisplayName = z3; INFOPLIST_KEY_NSMicrophoneUsageDescription = "Record a message to transcribe into the composer. Nothing is sent until you send it."; INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Transcribe your voice on this device when the host has no speech model."; INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Connect to tmux2 servers on your network.";
 			INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 			IPHONEOS_DEPLOYMENT_TARGET = 26.0; LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 			MARKETING_VERSION = 0.1; PRODUCT_BUNDLE_IDENTIFIER = com.morphllm.tmux2; PRODUCT_NAME = "$(TARGET_NAME)";
-			SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; }; name = Debug; };
+			SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2";
+			SDKROOT = auto; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx"; SUPPORTS_MACCATALYST = NO;
+			SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO; SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO; MACOSX_DEPLOYMENT_TARGET = 26.0;
+			INFOPLIST_KEY_CADisableMinimumFrameDurationOnPhone = YES; SWIFT_INCLUDE_PATHS = "$(inherited) $(PROJECT_DIR)/graphcore/include";
+			"LIBRARY_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) $(PROJECT_DIR)/graphcore/target/aarch64-apple-darwin/release";
+			"LIBRARY_SEARCH_PATHS[sdk=iphoneos*]" = "$(inherited) $(PROJECT_DIR)/graphcore/target/aarch64-apple-ios/release";
+			"LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*]" = "$(inherited) $(PROJECT_DIR)/graphcore/target/aarch64-apple-ios-sim/release";
+			"ENABLE_APP_SANDBOX[sdk=macosx*]" = NO; "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "Tmux2-macOS.entitlements";
+			"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-"; "LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) @executable_path/../Frameworks";
+			INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools"; }; name = Debug; };
 		A0000015 = { isa = XCBuildConfiguration; buildSettings = {
 			CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; GENERATE_INFOPLIST_FILE = YES;
-			INFOPLIST_KEY_CFBundleDisplayName = tmux2; INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Connect to tmux2 servers on your network.";
+			INFOPLIST_KEY_CFBundleDisplayName = z3; INFOPLIST_KEY_NSMicrophoneUsageDescription = "Record a message to transcribe into the composer. Nothing is sent until you send it."; INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Transcribe your voice on this device when the host has no speech model."; INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Connect to tmux2 servers on your network.";
 			INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES; INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 			IPHONEOS_DEPLOYMENT_TARGET = 26.0; LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
 			MARKETING_VERSION = 0.1; PRODUCT_BUNDLE_IDENTIFIER = com.morphllm.tmux2; PRODUCT_NAME = "$(TARGET_NAME)";
-			SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; }; name = Release; };
+			SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2";
+			SDKROOT = auto; SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx"; SUPPORTS_MACCATALYST = NO;
+			SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO; SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO; MACOSX_DEPLOYMENT_TARGET = 26.0;
+			INFOPLIST_KEY_CADisableMinimumFrameDurationOnPhone = YES; SWIFT_INCLUDE_PATHS = "$(inherited) $(PROJECT_DIR)/graphcore/include";
+			"LIBRARY_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) $(PROJECT_DIR)/graphcore/target/aarch64-apple-darwin/release";
+			"LIBRARY_SEARCH_PATHS[sdk=iphoneos*]" = "$(inherited) $(PROJECT_DIR)/graphcore/target/aarch64-apple-ios/release";
+			"LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*]" = "$(inherited) $(PROJECT_DIR)/graphcore/target/aarch64-apple-ios-sim/release";
+			"ENABLE_APP_SANDBOX[sdk=macosx*]" = NO; "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "Tmux2-macOS.entitlements";
+			"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-"; "LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "$(inherited) @executable_path/../Frameworks";
+			INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools"; }; name = Release; };
 	};
 	rootObject = A0000001;
 }

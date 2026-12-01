@@ -78,13 +78,23 @@ enum LinkError: LocalizedError {
     case notConnected
     case hostKeyChanged(String)
     case timedOut(String)
+    case noAnswer(String)
     case remote(String)
+
+    /// Citadel's errors have no text of their own; say what to go and fix.
+    static func describe(_ error: Error) -> String {
+        if let failure = error as? SSHClientError, case .allAuthenticationOptionsFailed = failure {
+            return "The host refused this phone's key."
+        }
+        return error.localizedDescription
+    }
 
     var errorDescription: String? {
         switch self {
         case .notConnected: "Not connected"
         case .hostKeyChanged(let host): "The host key of \(host) changed"
         case .timedOut(let what): "\(what) timed out"
+        case .noAnswer(let address): "No answer from \(address). Is Tailscale on?"
         case .remote(let message): message
         }
     }

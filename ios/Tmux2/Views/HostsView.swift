@@ -1,5 +1,9 @@
 import SwiftUI
 
+// The ssh host list is the phone's; the Mac app talks to its local
+// daemon instead.
+#if os(iOS)
+
 struct HostsView: View {
     @Environment(Fleet.self) private var fleet
     @Environment(\.dismiss) private var dismiss
@@ -15,8 +19,9 @@ struct HostsView: View {
                             editing = host
                         } label: {
                             VStack(alignment: .leading) {
-                                Text(host.name).font(.subheadline.weight(.semibold))
-                                Text("\(host.user)@\(host.address)").font(.caption).foregroundStyle(.secondary)
+                                Text(host.name).font(.io(.subheadline).weight(.semibold))
+                                Text("\(host.user)@\(host.address) · \(host.kind == .agenthub ? "agenthub" : "tmux2 (legacy)")")
+                                    .font(.io(.caption)).foregroundStyle(.secondary)
                             }
                         }
                         .foregroundStyle(.primary)
@@ -26,7 +31,7 @@ struct HostsView: View {
                 }
                 Section {
                     if let line = try? Keys.publicLine() {
-                        Text(line).font(.caption2).textSelection(.enabled)
+                        Text(line).font(.code(.caption2)).textSelection(.enabled)
                         ShareLink(item: line)
                     }
                 } header: {
@@ -80,11 +85,25 @@ private struct HostForm: View {
                 ))
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
-                Section("Adapter command") {
+                // tmux2 is gone: the kind only shows for an entry still on it.
+                if host.kind == .tmux2 { Picker("Kind", selection: Binding(get: { host.kind }, set: { kind in
+                    // A command still at the old kind's default follows the kind.
+                    if host.command == host.kind.defaultCommand { host.command = kind.defaultCommand }
+                    host.kind = kind
+                })) {
+                    ForEach(Host.Kind.allCases, id: \.self) { Text($0.title).tag($0) }
+                } }
+                Section {
                     TextField("Command", text: $host.command, axis: .vertical)
-                        .font(.caption)
+                        .font(.io(.caption))
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                } header: {
+                    Text("Command run over ssh")
+                } footer: {
+                    Text(host.kind == .agenthub
+                         ? "agenthub link pipes to the host's daemon and starts it if it is not running."
+                         : "The tmux2 JSON line adapter.")
                 }
             }
             .navigationTitle(host.name.isEmpty ? "New host" : host.name)
@@ -104,3 +123,4 @@ private struct HostForm: View {
         }
     }
 }
+#endif

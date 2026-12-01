@@ -1,0 +1,28 @@
+# The agent graph's simulation and renderer, linked into z3 as a static
+# library. Copied and adapted from ~/Code/optimizing-compilers (force_graph,
+# edges, bloom, mip chain, HDR composite) on sokol_gfx alone: the app owns
+# the MTKView and hands sokol its device and drawable (see src/ffi.rs).
+[workspace]
+members = ["sokol"]
+
+[package]
+name = "graphcore"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+sokol = { path = "sokol" }
+
+[build-dependencies]
+
+[profile.release]
+debug = false
+panic = "abort"
+codegen-units = 16
+incremental = true
+
+[profile.dev]
+panic = "abort"

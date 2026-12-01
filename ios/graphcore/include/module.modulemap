@@ -1,0 +1,7 @@
+module GraphCore {
+    header "graphcore.h"
+    link "graphcore"
+    link framework "Metal"
+    link framework "QuartzCore"
+    export *
+}

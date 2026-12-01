@@ -5,12 +5,7 @@ import Observation
 /// stays on screen across a reconnect.
 @MainActor @Observable
 final class HostLink: Identifiable {
-    enum State: Equatable {
-        case offline
-        case connecting
-        case online
-        case failed(String)
-    }
+    typealias State = LinkState
 
     let host: Host
     let jumps: [Host]
@@ -55,12 +50,12 @@ final class HostLink: Identifiable {
                 try await pipe.run(host, via: jumps) { line in
                     Task { @MainActor in self?.receive(line) }
                 }
-                self?.finish(.offline)
+                if self?.pipe === pipe { self?.finish(.offline) }
             } catch {
-                self?.finish(.failed(error.localizedDescription))
+                if self?.pipe === pipe { self?.finish(.failed(LinkError.describe(error))) }
             }
         }
-        Task { await start() }
+        Task { await start(pipe) }
     }
 
     func disconnect() {
@@ -81,20 +76,24 @@ final class HostLink: Identifiable {
 
     /// The first exchange: it succeeds only once the adapter answers, so
     /// `online` means the server is really there, not just the ssh port.
-    private func start() async {
+    private func start(_ attempt: Pipe) async {
         do {
             try await write(["subscribe": "agents/changed"])
             try await reload()
             state = .online
         } catch {
-            if task != nil { state = .failed(error.localizedDescription) }
+            guard self.pipe === attempt else { return }
+            // Drop the attempt too, or `connect` would think it still runs.
+            task?.cancel()
+            finish(.failed(LinkError.describe(error)))
+            await attempt.close()
         }
     }
 
     private func write(_ object: [String: Any]) async throws {
         let data = try JSONSerialization.data(withJSONObject: object)
         // The adapter is not up the instant ssh is: wait for the channel.
-        for _ in 0..<100 {
+        for _ in 0..<150 {
             guard let pipe else { throw LinkError.notConnected }
             do {
                 try await pipe.send(String(decoding: data, as: UTF8.self))
@@ -103,7 +102,7 @@ final class HostLink: Identifiable {
                 try await Task.sleep(for: .milliseconds(100))
             }
         }
-        throw LinkError.timedOut("Connecting to \(host.name)")
+        throw LinkError.noAnswer("\(host.address):\(host.port)")
     }
 
     /// A call with a deadline: a request the server drops never answers.
@@ -142,11 +141,31 @@ final class HostLink: Identifiable {
         return (result as? [String: Any])?["bridgeSessionId"] as? String
     }
 
+    /// A copy of `agent` in a new window of its session.
+    func fork(_ agent: Agent, name: String, prompt: String) async throws {
+        var body: [String: Any] = ["fork": agent.id, "session": agent.session ?? "", "pane": agent.pane ?? -1]
+        if !name.isEmpty { body["name"] = name }
+        if !prompt.isEmpty { body["prompt"] = prompt }
+        _ = try await request(body, label: "Fork", seconds: 10)
+    }
+
+    /// Put a picture on the host and return its path there, for a message
+    /// to name: a mailbox message is text only.
+    func upload(_ jpeg: Data) async throws -> String {
+        let result = try await request(["image": jpeg.base64EncodedString()], label: "Upload", seconds: 60)
+        guard let path = result as? String else { throw LinkError.timedOut("Upload") }
+        return path
+    }
+
     /// The tail of a transcript, then `onChange` with whatever grows.
-    func follow(_ path: String, onChange: @escaping ([Item]) -> Void) async throws -> [Item] {
+    func follow(_ path: String, onChange: @escaping ([Item]) -> Void) async throws -> TranscriptPage {
         follows[path] = onChange
-        let result = try await request(["follow": path, "tail": 300], label: "Transcript", seconds: 30)
-        return Self.items(result)
+        return TranscriptPage(try await request(["follow": path, "tail": 60], label: "Transcript", seconds: 30))
+    }
+
+    /// The items before `key`, for scrolling up.
+    func earlier(_ path: String, before key: String) async throws -> TranscriptPage {
+        TranscriptPage(try await request(["page": path, "before": key, "count": 100], label: "Transcript", seconds: 30))
     }
 
     func unfollow(_ path: String) {
@@ -154,7 +173,7 @@ final class HostLink: Identifiable {
         Task { try? await write(["unfollow": path]) }
     }
 
-    private static func items(_ value: Any?) -> [Item] {
+    fileprivate nonisolated static func items(_ value: Any?) -> [Item] {
         ((value as? [[String: Any]]) ?? []).compactMap(Item.init)
     }
 
@@ -165,7 +184,7 @@ final class HostLink: Identifiable {
             if let error = message["error"] as? String {
                 continuation.resume(throwing: LinkError.remote(error))
             } else {
-                continuation.resume(returning: message["result"] ?? message["items"])
+                continuation.resume(returning: message["result"])
             }
         } else if let path = message["transcript"] as? String {
             follows[path]?(Self.items(message["items"]))
@@ -178,5 +197,25 @@ final class HostLink: Identifiable {
                 if !Task.isCancelled { try? await reload() }
             }
         }
+    }
+}
+
+/// A run of a transcript, and where the run before it ends.
+struct TranscriptPage {
+    /// Items asked for when a chat opens, and per page scrolling up. A
+    /// reply over 1 MB comes clipped (`more` stays true, `oldest` moves),
+    /// so paging up fetches what it dropped.
+    static let first = 40
+    static let older = 100
+
+    var items: [Item]
+    var oldest: String?
+    var more: Bool
+
+    init(_ value: Any?) {
+        let map = value as? [String: Any]
+        items = HostLink.items(map?["items"])
+        oldest = map?["oldest"] as? String
+        more = map?["more"] as? Bool ?? false
     }
 }
