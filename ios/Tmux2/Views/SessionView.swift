@@ -46,6 +46,19 @@ struct SessionView: View {
     /// Messages sent from here until the transcript shows them, each with
     /// where it is (`Delivery`).
     @State private var outbox: [Outgoing] = []
+    /// The status line under the queue (z3's `say`): what the last send,
+    /// steer or queue change did; it fades after a few seconds.
+    @State private var note: String?
+    @State private var noteTask: Task<Void, Never>?
+    /// A queued message being edited in the composer: its qid, its file
+    /// count, and the draft that was there before.
+    @State private var queueEditing: QueueEdit?
+    /// "+N more" opened.
+    @State private var queueExpanded = false
+    /// Steered or deleted here, hidden until the row's next `queue` drops it.
+    @State private var queueGone: Set<String> = []
+    /// The last delete, for Undo (a few seconds).
+    @State private var queueUndo: (QueuedMessage, Date)?
     @State private var oldest: String?
     @State private var more = false
     @State private var settled = false
@@ -184,6 +197,8 @@ struct SessionView: View {
                     .id(request.id)
                 }
                 outgoing
+                queueStrip
+                noteLine
                 if isDraft && !starting { NewChatControls(agent: agent) }
                 attachments
                 composer
@@ -214,6 +229,12 @@ struct SessionView: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { viewHeight = $0 }
         .onAppear { boxSize = ComposerSize.of(agent.key) }
         .onChange(of: boxSize) { ComposerSize.set(boxSize, for: agent.key) }
+        // What was steered or deleted here stays hidden until the row's
+        // queue no longer lists it.
+        .onChange(of: row.queue) {
+            let live = Set((row.queue ?? []).map(\.qid))
+            queueGone = queueGone.filter { live.contains($0) }
+        }
         .navigationTitle(isDraft ? "New chat" : row.title)
         .navigationSubtitle(isDraft ? "" : stateLine)
         #if os(macOS)
@@ -518,7 +539,8 @@ struct SessionView: View {
             HStack {
                 note("Ended" + (row.reason.map { " (\($0))" } ?? "") + ". Its conversation is kept.",
                      "moon.zzz", Theme.Palette.muted)
-                if row.isClaude || row.harnessID == HarnessChoice.opencode, row.cwd != nil, let daemon = link as? any DaemonSource {
+                if row.isClaude || row.harnessID == HarnessChoice.opencode || row.harnessID == HarnessChoice.antigravity,
+                   row.cwd != nil, let daemon = link as? any DaemonSource {
                     Button("Resume") { resume(daemon) }
                         .buttonStyle(.bordered)
                         .padding(.trailing)
@@ -557,18 +579,32 @@ struct SessionView: View {
         }
     }
 
-    /// Sent messages not in the transcript yet, with their state.
+    /// Sent messages not in the transcript yet, with their state (z3's
+    /// pending blocks): "sending…", "sent", "queued", or red "not sent:
+    /// why" with Retry, Edit and Discard.
     @ViewBuilder private var outgoing: some View {
         let pending = outbox.filter { out in
-            !items.contains { $0.kind == "user" && ($0.text ?? "").contains(out.text.prefix(80)) }
+            out.state.failed || out.text.isEmpty
+                || !items.contains { $0.kind == "user" && ($0.text ?? "").contains(out.text.prefix(80)) }
         }
         if !pending.isEmpty {
-            VStack(alignment: .trailing, spacing: 2) {
+            VStack(alignment: .trailing, spacing: 4) {
                 ForEach(pending) { out in
-                    HStack(spacing: 6) {
-                        Text(out.text).lineLimit(1).foregroundStyle(.secondary)
-                        Label(out.state.label, systemImage: out.state.symbol)
-                            .foregroundStyle(out.state.failed ? .red : .secondary)
+                    VStack(alignment: .trailing, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text(out.shown).lineLimit(1).foregroundStyle(.secondary)
+                            Label(out.state.failed ? "not sent" : out.state.label, systemImage: out.state.symbol)
+                                .foregroundStyle(out.state.failed ? .red : .secondary)
+                        }
+                        if case .failed(let why) = out.state {
+                            Text(why).lineLimit(2).foregroundStyle(.red)
+                            HStack(spacing: Theme.Space.md) {
+                                Button("Retry") { retry(out) }
+                                Button("Edit") { editFailed(out) }
+                                Button("Discard", role: .destructive) { discard(out) }
+                            }
+                            .buttonStyle(.borderless)
+                        }
                     }
                     .font(.role(.small))
                 }
@@ -576,6 +612,222 @@ struct SessionView: View {
             .frame(maxWidth: .infinity, alignment: .trailing)
             .padding(.horizontal, Theme.Space.lg)
         }
+    }
+
+    /// The row's queue, less what was steered or deleted here a moment ago.
+    private var queued: [QueuedMessage] { (row.queue ?? []).filter { !queueGone.contains($0.qid) } }
+
+    /// The row's machine runs an agenthub too old to queue: its name.
+    private var outdatedNode: String? {
+        guard row.link != nil || row.remote == true else { return nil }
+        guard SendRules.outdated(canSend: row.allows("send"), canQueue: row.allows("queue"), linkDown: row.isLinkDown) else { return nil }
+        return row.link ?? row.host
+    }
+
+    /// z3's queue strips, above the composer: the outdated-daemon line, the
+    /// paused line with Resume, each held message (steer, edit, move,
+    /// delete), "+N more", and the banner while one is being edited.
+    @ViewBuilder private var queueStrip: some View {
+        let list = queued
+        let plan = SendRules.plan(count: list.count, expanded: queueExpanded)
+        if outdatedNode != nil || row.queue_paused == true || !list.isEmpty || queueEditing != nil {
+            VStack(alignment: .leading, spacing: 0) {
+                if let node = outdatedNode {
+                    Label(SendWords.outdated(node), systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(Theme.Palette.needsInput)
+                        .padding(.vertical, Theme.Space.xs)
+                }
+                if row.queue_paused == true {
+                    HStack(spacing: Theme.Space.sm) {
+                        Text(SendWords.pausedLine).foregroundStyle(Theme.Palette.needsInput)
+                        Button("Resume") { queueResume() }.buttonStyle(.borderless)
+                        Spacer(minLength: 0)
+                        Text(SendWords.pausedDetail).foregroundStyle(Theme.Palette.muted).lineLimit(1)
+                    }
+                    .padding(.vertical, Theme.Space.xs)
+                }
+                if !list.isEmpty {
+                    HStack {
+                        Text("\(list.count) queued").foregroundStyle(Theme.Palette.muted)
+                        Spacer(minLength: 0)
+                        if plan.more {
+                            Button(queueExpanded ? "show fewer" : "+\(list.count - plan.shown) more") { queueExpanded.toggle() }
+                                .buttonStyle(.borderless)
+                        }
+                    }
+                    .padding(.vertical, Theme.Space.xs)
+                    ForEach(Array(list.prefix(plan.shown))) { q in queueRow(q) }
+                }
+                if let edit = queueEditing {
+                    HStack {
+                        Text(SendWords.editing(files: edit.files) + " · Send saves").foregroundStyle(Theme.Palette.accent)
+                        Spacer(minLength: 0)
+                        Button("Cancel") { queueEditEnd(save: false) }.buttonStyle(.borderless)
+                    }
+                    .padding(.vertical, Theme.Space.xs)
+                }
+            }
+            .font(.role(.small))
+            .lineLimit(1)
+            .padding(.horizontal, Theme.Space.md)
+            .padding(.vertical, Theme.Space.xs)
+            .background(Theme.Palette.raised, in: .rect(cornerRadius: Theme.Radius.card, style: .continuous))
+            .padding(.horizontal, Theme.Space.gutter)
+        }
+    }
+
+    private func queueRow(_ q: QueuedMessage) -> some View {
+        let all = row.queue ?? []
+        let index = all.firstIndex { $0.qid == q.qid } ?? 0
+        let ended = row.isEnded
+        return HStack(spacing: Theme.Space.sm) {
+            Text("↪").foregroundStyle(Theme.Palette.muted)
+            Text(q.preview).foregroundStyle(Theme.Palette.text)
+            Spacer(minLength: Theme.Space.xs)
+            if let note = q.note(ended: ended, editing: queueEditing?.qid == q.qid) {
+                Text(note).foregroundStyle(q.error != nil && !ended ? Theme.Palette.danger : Theme.Palette.muted)
+            }
+            if !ended {
+                Button { queueSteer(q) } label: { Label("Steer", systemImage: "arrow.turn.left.up") }
+                    .buttonStyle(.borderless)
+                    .accessibilityHint("Sends it now, into the running turn")
+            }
+            Menu {
+                Button("Edit", systemImage: "pencil") { queueEditStart(q) }
+                if SendRules.moveTarget(from: index, up: true, count: all.count) != nil {
+                    Button("Move up", systemImage: "arrow.up") { queueMove(q, up: true) }
+                }
+                if SendRules.moveTarget(from: index, up: false, count: all.count) != nil {
+                    Button("Move down", systemImage: "arrow.down") { queueMove(q, up: false) }
+                }
+                Button("Delete", systemImage: "trash", role: .destructive) { queueDrop(q) }
+            } label: {
+                Image(systemName: "ellipsis.circle").contentShape(.rect)
+            }
+            .menuIndicator(.hidden)
+            .accessibilityLabel("Queued message actions")
+        }
+        .padding(.vertical, Theme.Space.xs)
+    }
+
+    /// The status line (z3's `say`), with Undo after a delete.
+    @ViewBuilder private var noteLine: some View {
+        if let note {
+            HStack(spacing: Theme.Space.sm) {
+                Text(note).foregroundStyle(note.hasPrefix("not sent") ? Theme.Palette.danger : Theme.Palette.muted)
+                if note == SendWords.deleted, queueUndo != nil {
+                    Button("Undo") { queueUndoDelete() }.buttonStyle(.borderless)
+                }
+            }
+            .font(.role(.small))
+            .lineLimit(2)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Theme.Space.gutter)
+            .transition(.opacity)
+        }
+    }
+
+    private func say(_ line: String) {
+        note = line
+        noteTask?.cancel()
+        noteTask = Task {
+            try? await Task.sleep(for: .seconds(6))
+            if !Task.isCancelled { note = nil }
+        }
+    }
+
+    /// A queue op on the daemon; `hide` drops that strip at once (the
+    /// row's next `queue` is the truth).
+    private func queueCall(hide: String? = nil, _ op: @escaping (any DaemonSource) async throws -> Void) {
+        guard let daemon = link as? any DaemonSource else { problem = "This host cannot queue messages"; return }
+        if let hide { queueGone.insert(hide) }
+        Task {
+            do {
+                try await op(daemon)
+            } catch {
+                if let hide { queueGone.remove(hide) }
+                problem = error.localizedDescription
+            }
+        }
+    }
+
+    private func queueSteer(_ q: QueuedMessage) {
+        guard !row.isEnded else { say(SendWords.endedSteer); return }
+        let target = row
+        queueCall(hide: q.qid) { try await $0.queueSteer(target, qid: q.qid) }
+        say(SendWords.steering)
+    }
+
+    private func queueDrop(_ q: QueuedMessage) {
+        if queueEditing?.qid == q.qid { queueEditEnd(save: false) }
+        let target = row
+        queueCall(hide: q.qid) { try await $0.queueDrop(target, qid: q.qid) }
+        queueUndo = (q, .now)
+        say(SendWords.deleted)
+    }
+
+    private func queueMove(_ q: QueuedMessage, up: Bool) {
+        let all = row.queue ?? []
+        guard let from = all.firstIndex(where: { $0.qid == q.qid }),
+              let to = SendRules.moveTarget(from: from, up: up, count: all.count) else { return }
+        let target = row
+        queueCall { try await $0.queueMove(target, qid: q.qid, to: to) }
+    }
+
+    private func queueResume() {
+        let target = row
+        queueCall { try await $0.queueResume(target) }
+        say(SendWords.resuming)
+    }
+
+    /// z3's `U`: the deleted message queued again, at the end (no op keeps
+    /// its place; its files cannot come back).
+    private func queueUndoDelete() {
+        guard let (q, at) = queueUndo else { return }
+        queueUndo = nil
+        guard Date.now.timeIntervalSince(at) < 8 else { say("too late to undo the delete"); return }
+        let target = row
+        queueCall { daemon in
+            _ = try await daemon.deliver(q.text, to: target, priority: "queue", msg: UUID().uuidString.lowercased())
+        }
+        say(q.files > 0 ? "queued again at the end (its files could not be restored)" : "queued again (at the end of the queue)")
+    }
+
+    /// The queued text in the composer, the draft kept aside; Send saves it.
+    private func queueEditStart(_ q: QueuedMessage) {
+        if queueEditing != nil { queueEditEnd(save: false) }
+        queueEditing = QueueEdit(qid: q.qid, files: q.files, savedDraft: draft, savedPhotos: photos)
+        draft = q.text
+        photos = []
+        typing = true
+    }
+
+    /// The edit ends: `save` sends `queue_edit` (or, when the message left
+    /// the queue meanwhile, keeps the text as a draft to send); the draft
+    /// from before comes back either way.
+    private func queueEditEnd(save: Bool) {
+        guard let edit = queueEditing else { return }
+        let text = draft
+        let still = (row.queue ?? []).contains { $0.qid == edit.qid }
+        if save && !still {
+            queueEditing = nil
+            say(SendWords.leftQueue)
+            return
+        }
+        if save {
+            guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                say("empty: Cancel keeps it, Delete on the strip removes it")
+                return
+            }
+            let target = row
+            queueCall { try await $0.queueEdit(target, qid: edit.qid, text: text) }
+            say(SendWords.saving)
+        } else {
+            say("edit cancelled")
+        }
+        queueEditing = nil
+        draft = edit.savedDraft
+        photos = edit.savedPhotos
     }
 
     /// What the banner says: the daemon's `waiting_for` when it says more
@@ -659,9 +911,9 @@ struct SessionView: View {
                         .buttonStyle(.plain)
                         .accessibilityHint(open ? "Hides the list" : "Shows the list")
                     }
-                    if working, !outbox.isEmpty, outbox.contains(where: { $0.state == .delivered }) {
+                    if working, !queued.isEmpty {
                         Text("·")
-                        Label("\(outbox.count) sent", systemImage: "list.number")
+                        Label("\(queued.count) queued", systemImage: "list.number")
                     }
                 }
                 .font(.role(.meta).weight(.medium))
@@ -957,7 +1209,7 @@ struct SessionView: View {
                         NSApp.sendAction(#selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)), to: nil, from: nil)
                     } else if !trimmed.isEmpty || !photos.isEmpty {
                         // Option-Return steers the running turn.
-                        send(steer: press.modifiers.contains(.option) && (link?.canSteer(row) ?? false))
+                        send(steer: press.modifiers.contains(.option) && working && row.allows("send"))
                     }
                     return .handled
                 }
@@ -1086,23 +1338,25 @@ struct SessionView: View {
     }
 
     /// T3's send button: a filled circle. While the agent works: Stop when
-    /// the draft is empty, else queue on a click and steer from its menu
-    /// (or Option-Return).
+    /// the draft is empty; else, as z3, a tap queues (held by the daemon
+    /// until the turn ends, shown in the strips above) and holding offers
+    /// Steer, which sends it now (Option-Return too).
     @ViewBuilder private var sendButton: some View {
         let running = working
-        let canSteer = link?.canSteer(row) ?? false
-        if trimmed.isEmpty && photos.isEmpty && running && (link?.canInterrupt(row) ?? false) {
+        let steerable = running && row.allows("send") && queueEditing == nil
+        let queues = row.allows("queue")
+        if trimmed.isEmpty && photos.isEmpty && running && queueEditing == nil && (link?.canInterrupt(row) ?? false) {
             Button { stop() } label: { circle("stop.fill", fill: Theme.Palette.dangerGround, tint: Theme.Palette.danger) }
                 .buttonStyle(.plain)
                 .disabled(stopping)
                 .accessibilityLabel("Stop the running turn")
                 .help("Stop the running turn")
-        } else if canSteer {
+        } else if steerable {
             Menu {
-                Button("Queue for the next turn", systemImage: "list.number") { send() }
-                Button("Steer the running turn", systemImage: "arrow.turn.left.up") { send(steer: true) }
+                Button(queues ? "Queue: sent when the agent finishes" : "Send", systemImage: "list.number") { send() }
+                Button("Steer now", systemImage: "arrow.turn.left.up") { send(steer: true) }
             } label: {
-                circle(running ? "list.number" : "arrow.up", fill: sendFill, tint: sendTint)
+                circle(queues ? "list.number" : "arrow.up", fill: sendFill, tint: sendTint)
             } primaryAction: {
                 send()
             }
@@ -1111,13 +1365,14 @@ struct SessionView: View {
             .buttonStyle(.plain)
             .fixedSize()
             .disabled(sendDisabled)
-            .accessibilityLabel(running ? "Queue" : "Send")
+            .accessibilityLabel(queues ? "Queue" : "Send")
+            .accessibilityHint("Hold to steer the running turn instead")
             .help("Click to queue; hold (or Option-Return) to steer")
         } else {
-            Button { send() } label: { circle("arrow.up", fill: sendFill, tint: sendTint) }
+            Button { send() } label: { circle(queueEditing != nil ? "checkmark" : "arrow.up", fill: sendFill, tint: sendTint) }
                 .buttonStyle(.plain)
                 .disabled(sendDisabled)
-                .accessibilityLabel("Send")
+                .accessibilityLabel(queueEditing != nil ? "Save the queued message" : "Send")
         }
     }
 
@@ -1150,6 +1405,9 @@ struct SessionView: View {
             ? ["opus", "sonnet", "haiku", "fable"].map { ($0, $0.capitalized) }
             : (harness?.models ?? []).map { ($0.id, $0.label) }
         let modes = row.isClaude ? PermissionMode.allCases.map(\.rawValue) : harness?.modes ?? []
+        // Effort: the levels the row's model takes (Codex, Antigravity).
+        let current = harness?.models.first { $0.id == row.model }
+        let efforts = current?.efforts ?? []
         let settable = link.canSet(row)
         return Menu("Settings", systemImage: "slider.horizontal.3") {
             if row.canForkHere, !isDraft {
@@ -1160,14 +1418,25 @@ struct SessionView: View {
             if settable, !models.isEmpty {
                 Section("Model") {
                     ForEach(models, id: \.id) { model in
-                        Button(model.label) { change(link, model: model.id) }
+                        choice(model.label, on: model.id == row.model) { change(link, model: model.id) }
+                    }
+                }
+            }
+            if settable, !efforts.isEmpty {
+                Section("Effort") {
+                    ForEach(efforts, id: \.self) { level in
+                        choice(level == current?.defaultEffort ? "\(level) (default)" : level,
+                               on: level == (row.effort ?? current?.defaultEffort)) {
+                            change(link, effort: level)
+                        }
                     }
                 }
             }
             if settable, !modes.isEmpty {
                 Section("Permission mode") {
                     ForEach(modes, id: \.self) { mode in
-                        Button(row.isClaude ? PermissionMode(rawValue: mode)?.title ?? mode : PermissionMode.label(mode)) {
+                        choice(row.isClaude ? PermissionMode(rawValue: mode)?.title ?? mode : PermissionMode.label(mode),
+                               on: mode == row.currentMode) {
                             change(link, mode: mode)
                         }
                     }
@@ -1182,10 +1451,19 @@ struct SessionView: View {
         .help("Model and permission mode")
     }
 
-    private func change(_ link: any AgentSource, model: String? = nil, mode: String? = nil) {
+    /// A menu choice, checked when it is the row's current one.
+    @ViewBuilder private func choice(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
+        if on {
+            Button(title, systemImage: "checkmark", action: action)
+        } else {
+            Button(title, action: action)
+        }
+    }
+
+    private func change(_ link: any AgentSource, model: String? = nil, mode: String? = nil, effort: String? = nil) {
         Task {
             do {
-                try await link.set(row, model: model, permissionMode: mode)
+                try await link.set(row, model: model, permissionMode: mode, effort: effort)
                 problem = nil
             } catch {
                 problem = error.localizedDescription
@@ -1207,6 +1485,8 @@ struct SessionView: View {
     private func send(steer: Bool = false) {
         guard sendBlocked == nil else { return }
         if isDraft { startChat(); return }
+        // Editing a queued message: Send saves it back in place.
+        if queueEditing != nil { queueEditEnd(save: true); return }
         let total = photos.reduce(0) { $0 + $1.data.count }
         guard total <= limits.maxTotal else {
             problem = "These files come to \(AttachLimits.size(total)); one message takes at most \(AttachLimits.size(limits.maxTotal))."
@@ -1214,56 +1494,100 @@ struct SessionView: View {
         }
         let text = draft
         let sending = photos
+        let short = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !short.isEmpty || !sending.isEmpty else { return }
         let key = row.key
         sendingClears = true
         photos = []
         draft = ""
         boxSize = .one
-        // Each message keeps its id, so a state per message can follow it.
+        // Each message keeps its id: a retry under the same id is harmless.
         let msg = UUID().uuidString.lowercased()
-        let short = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !short.isEmpty { outbox.append(Outgoing(id: msg, text: short)) }
+        let busy = working
+        if busy, let node = outdatedNode { say(SendWords.outdatedBusy(node)) }
+        outbox.append(Outgoing(id: msg, text: short, files: sending, busy: busy, steer: steer))
+        problem = nil
+        deliver(msg, key: key, draftText: text)
+    }
+
+    /// The `send` for outbox entry `msg` (a first send or a retry), with
+    /// z3's priority: queue where the row can, none for a steer.
+    private func deliver(_ msg: String, key: String, draftText: String?) {
+        guard let at = outbox.firstIndex(where: { $0.id == msg }) else { return }
+        outbox[at].state = .sending
+        let out = outbox[at]
+        let priority = SendRules.priority(steer: out.steer, canQueue: row.allows("queue"))
         // A bar with Cancel while more than a picture's worth goes up.
-        let big = sending.reduce(0) { $0 + $1.data.count } > 1_000_000
+        let big = out.files.reduce(0) { $0 + $1.data.count } > 1_000_000
         if big { uploading = 0 }
+        say(out.files.isEmpty ? SendWords.sending : SendWords.uploading(out.files.count))
+        let target = row
         sendTask = Task {
             defer { uploading = nil; sendTask = nil }
             do {
                 guard let link else { throw LinkError.notConnected }
                 if let daemon = link as? any DaemonSource {
                     // PROTOCOL.md "Attachments": uploaded, then named in `send`.
-                    let receipt = try await daemon.deliver(text, files: sending, to: row, steer: steer, msg: msg) { share in
+                    let receipt = try await daemon.deliver(out.text, files: out.files, to: target, priority: priority, msg: msg) { share in
                         if big { uploading = share }
                     }
-                    mark(msg, receipt.duplicate ? .duplicate : .delivered)
+                    if receipt.queued {
+                        // Held by the daemon: the queue strip shows it now.
+                        outbox.removeAll { $0.id == msg }
+                        say(SendWords.queued)
+                    } else {
+                        mark(msg, Delivery.after(receipt.outcome, busy: out.busy))
+                        say(SendWords.delivered)
+                    }
                 } else {
                     // The old host adapter: pictures as paths in the text.
-                    var lines = text.isEmpty ? [] : [text]
-                    for photo in sending where photo.isImage {
+                    var lines = out.text.isEmpty ? [] : [out.text]
+                    for photo in out.files where photo.isImage {
                         lines.append("Image: \(try await link.upload(photo.data))")
                     }
-                    try await link.send(lines.joined(separator: "\n"), to: row, steer: steer)
-                    mark(msg, .delivered)
+                    try await link.send(lines.joined(separator: "\n"), to: target, steer: out.steer)
+                    mark(msg, out.busy ? .queued : .sent)
+                    say(SendWords.delivered)
                 }
-                problem = nil
                 // Sent: the stored draft goes, unless a new one was begun.
-                if Drafts.shared.text(key) == text { Drafts.shared.clear(key) }
+                if let draftText, Drafts.shared.text(key) == draftText { Drafts.shared.clear(key) }
                 sendingClears = false
-            } catch {
+            } catch is CancellationError {
+                // Cancelled upload: everything back in the composer.
                 outbox.removeAll { $0.id == msg }
-                // The draft was never cleared from the store; put it back
-                // in the composer.
-                Drafts.shared.setText(text, for: key)
-                Drafts.shared.setFiles(sending, for: key)
-                draft = text
-                photos = sending
+                Drafts.shared.setText(out.text, for: key)
+                Drafts.shared.setFiles(out.files, for: key)
+                draft = out.text
+                photos = out.files
                 sendingClears = false
-                problem = error is CancellationError ? "Upload cancelled; the files are back in the composer" : error.localizedDescription
+                problem = "Upload cancelled; the files are back in the composer"
+            } catch {
+                // z3: the block stays, red, with retry / edit / discard.
+                mark(msg, .failed(error.localizedDescription))
+                sendingClears = false
+                say(SendWords.notSent(error.localizedDescription))
                 #if DEBUG
                 Self.testLog("[send] failed: \(error)")
                 #endif
             }
         }
+    }
+
+    /// A failed block's actions (z3: r retry · e edit · x discard).
+    private func retry(_ out: Outgoing) {
+        deliver(out.id, key: row.key, draftText: nil)
+    }
+
+    private func editFailed(_ out: Outgoing) {
+        outbox.removeAll { $0.id == out.id }
+        draft = draft.isEmpty ? out.text : draft + "\n\n" + out.text
+        photos += out.files
+        typing = true
+    }
+
+    private func discard(_ out: Outgoing) {
+        outbox.removeAll { $0.id == out.id }
+        if Drafts.shared.text(row.key) == out.text { Drafts.shared.clear(row.key) }
     }
 
     /// The first send of a new chat: `spawn` with its settings, then the
@@ -1314,7 +1638,7 @@ struct SessionView: View {
             let started = Agent(id: id, host: agent.host)
             if big { uploading = 0 }
             do {
-                _ = try await daemon.deliver(text, files: sending, to: started, steer: false, msg: msg) { share in
+                _ = try await daemon.deliver(text, files: sending, to: started, priority: nil, msg: msg) { share in
                     if big { uploading = share }
                 }
             } catch {
@@ -1424,34 +1748,28 @@ struct SessionView: View {
     }
 }
 
+/// A queued message being edited in the composer.
+struct QueueEdit {
+    var qid: String
+    /// Its attachment count (they stay: `queue_edit` changes the text).
+    var files: Int
+    var savedDraft: String
+    var savedPhotos: [OutgoingFile]
+}
+
 struct Outgoing: Identifiable {
     var id: String
     var text: String
+    /// Kept for a retry (or an edit) of a message that did not go.
+    var files: [OutgoingFile] = []
+    /// The agent worked when it was sent: delivered means "queued" then.
+    var busy = false
+    var steer = false
     var state = Delivery.sending
-}
 
-/// Where a sent message is. `send` reports the first two today; the
-/// mailbox's per-message states (queued, stored, pushed, seen) slot in
-/// here when the daemon reports them, keyed by the same message id.
-enum Delivery: Equatable {
-    case sending
-    case delivered
-    case duplicate
-
-    var label: String {
-        switch self {
-        case .sending: "sending"
-        case .delivered: "delivered"
-        case .duplicate: "already delivered"
-        }
+    /// What the block shows: the text, else the files it carries.
+    var shown: String {
+        if !text.isEmpty { return text }
+        return "\(files.count) file\(files.count == 1 ? "" : "s")"
     }
-
-    var symbol: String {
-        switch self {
-        case .sending: "arrow.up.circle"
-        case .delivered, .duplicate: "checkmark.circle"
-        }
-    }
-
-    var failed: Bool { false }
 }

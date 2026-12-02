@@ -407,24 +407,26 @@ final class LocalDaemon: AgentSource {
     /// daemon runs itself (an OpenCode chat it started).
     // The daemon serves transcripts for Claude rows, for agents it owns and,
     // since Nov 20 2026, for every OpenCode row (terminal-started ones too).
-    func hasTranscript(_ agent: Agent) -> Bool { agent.isClaude || agent.owned == true || agent.kind == "opencode" }
+    func hasTranscript(_ agent: Agent) -> Bool { agent.isClaude || agent.owned == true || agent.kind == "opencode"
+        || agent.harnessID == HarnessChoice.antigravity }
 
     func canSend(_ agent: Agent) -> Bool { agent.allows("send") }
 
     func send(_ text: String, to agent: Agent, steer: Bool) async throws {
-        _ = try await deliver(text, to: agent, steer: steer, msg: UUID().uuidString.lowercased())
+        _ = try await deliver(text, to: agent, priority: SendRules.priority(steer: steer, canQueue: agent.allows("queue")),
+                              msg: UUID().uuidString.lowercased())
     }
 
-    /// The receipt keeps the message id, which a delivery state shown
-    /// under the message will key on once the mailbox reports one.
-    func deliver(_ text: String, to agent: Agent, steer: Bool, msg: String) async throws -> SendReceipt {
+    /// The receipt keeps the message id and whether the daemon delivered it
+    /// or holds it in the agent's queue.
+    func deliver(_ text: String, to agent: Agent, priority: String?, msg: String) async throws -> SendReceipt {
         var body = agent.ref.body("send")
         body["text"] = text
         body["msg"] = msg
-        if steer { body["priority"] = "now" }
-        let result = try await request(body, label: "Send") as? [String: Any]
-        guard result?["delivered"] as? Bool ?? false else { throw LinkError.remote("The daemon did not deliver it") }
-        return SendReceipt(msg: msg, duplicate: result?["duplicate"] as? Bool ?? false)
+        if let priority { body["priority"] = priority }
+        let reply = try await request(body, label: "Send")
+        guard let outcome = SendOutcome.parse(reply) else { throw LinkError.remote("the daemon did not take it") }
+        return SendReceipt(msg: msg, outcome: outcome)
     }
 
     /// Claude's own session file names the Remote Control session.
@@ -469,10 +471,11 @@ final class LocalDaemon: AgentSource {
         _ = try await request(body, label: "Answer")
     }
 
-    func set(_ agent: Agent, model: String?, permissionMode: String?) async throws {
+    func set(_ agent: Agent, model: String?, permissionMode: String?, effort: String?) async throws {
         var body = agent.ref.body("set")
         if let model { body["model"] = model }
         if let permissionMode { body["permission_mode"] = permissionMode }
+        if let effort { body["effort"] = effort }
         _ = try await request(body, label: "Settings")
     }
 
@@ -484,7 +487,14 @@ final class LocalDaemon: AgentSource {
 /// What `send` answered: the message id it went under.
 struct SendReceipt {
     var msg: String
-    var duplicate: Bool
+    /// Delivered, or held in the daemon's queue.
+    var outcome: SendOutcome
+    var duplicate: Bool {
+        switch outcome {
+        case .delivered(let d), .queued(_, let d): d
+        }
+    }
+    var queued: Bool { if case .queued = outcome { true } else { false } }
 }
 
 /// A unix stream socket read a line at a time on its own thread. Writes

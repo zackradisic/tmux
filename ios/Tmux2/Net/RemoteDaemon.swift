@@ -457,17 +457,17 @@ final class RemoteDaemon: DaemonSource {
     /// daemon runs itself (an OpenCode chat it started).
     // The daemon serves transcripts for Claude rows, for agents it owns and,
     // since Nov 20 2026, for every OpenCode row (terminal-started ones too).
-    func hasTranscript(_ agent: Agent) -> Bool { agent.isClaude || agent.owned == true || agent.kind == "opencode" }
+    func hasTranscript(_ agent: Agent) -> Bool { agent.isClaude || agent.owned == true || agent.kind == "opencode"
+        || agent.harnessID == HarnessChoice.antigravity }
     func canSend(_ agent: Agent) -> Bool { agent.allows("send") }
 
     func send(_ text: String, to agent: Agent, steer: Bool) async throws {
-        _ = try await deliver(text, to: agent, steer: steer, msg: UUID().uuidString.lowercased())
+        _ = try await deliver(text, to: agent, priority: SendRules.priority(steer: steer, canQueue: agent.allows("queue")),
+                              msg: UUID().uuidString.lowercased())
     }
 
-    func deliver(_ text: String, to agent: Agent, steer: Bool, msg: String) async throws -> SendReceipt {
-        let result = try await live().send(agent.ref, text: text, msg: msg, steer: steer)
-        guard result.delivered else { throw DaemonFailure.remote("The daemon did not deliver it") }
-        return SendReceipt(msg: msg, duplicate: result.duplicate)
+    func deliver(_ text: String, to agent: Agent, priority: String?, msg: String) async throws -> SendReceipt {
+        SendReceipt(msg: msg, outcome: try await live().send(agent.ref, text: text, msg: msg, priority: priority))
     }
 
     var canSpawn: Bool { true }
@@ -509,8 +509,8 @@ final class RemoteDaemon: DaemonSource {
                                 answers: answer.answers, text: answer.text)
     }
 
-    func set(_ agent: Agent, model: String?, permissionMode: String?) async throws {
-        try await live().set(agent.ref, model: model, permissionMode: permissionMode)
+    func set(_ agent: Agent, model: String?, permissionMode: String?, effort: String?) async throws {
+        try await live().set(agent.ref, model: model, permissionMode: permissionMode, effort: effort)
     }
 
     func kill(_ agent: Agent) async throws { try await live().kill(agent.ref) }

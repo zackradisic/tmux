@@ -70,6 +70,10 @@ enum HostStore {
     /// Once: every legacy tmux2 host moves to its agenthub daemon (tmux2
     /// is gone from every machine).
     private static let allAgenthubKey = "hostsAgenthub2"
+    /// Once: the home Mac first, this MacBook second (re-added if it was
+    /// removed), so the list does not hang on a MacBook that is away.
+    private static let homeFirstKey = "hostsHomeFirst1"
+    private static let homeAddress = "100.92.81.34"
     private static let macAddress = "100.85.119.5"
 
     /// The hosts the app starts with. This MacBook runs agenthubd as a
@@ -103,6 +107,10 @@ enum HostStore {
             hosts = allAgenthub(hosts)
             defaults.set(true, forKey: allAgenthubKey)
         }
+        if !defaults.bool(forKey: homeFirstKey) {
+            hosts = homeFirst(hosts)
+            defaults.set(true, forKey: homeFirstKey)
+        }
         save(hosts)
         return hosts
     }
@@ -134,6 +142,15 @@ enum HostStore {
             h.command = Host.Kind.agenthub.defaultCommand
             return h
         }
+    }
+
+    /// The home Mac's entry first (kept as it is, else the seed), this
+    /// MacBook's second (kept, else the seed), every other host after.
+    static func homeFirst(_ hosts: [Host]) -> [Host] {
+        let home = hosts.first { $0.address == homeAddress } ?? seeds[1]
+        let mac = hosts.first { $0.address == macAddress } ?? seeds[0]
+        let rest = hosts.filter { $0.address != homeAddress && $0.address != macAddress }
+        return [home, mac] + rest
     }
 
     static func save(_ hosts: [Host]) {

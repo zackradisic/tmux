@@ -124,6 +124,25 @@ expect("migrate: v1 Ask dropped", H.migratedMode("acceptEdits", from: 0) == "")
 expect("migrate: v1 bypass kept", H.migratedMode("bypassPermissions", from: 1) == "bypassPermissions")
 expect("migrate: v2 pick kept", H.migratedMode("plan", from: 2) == "plan")
 
+// Antigravity as the live daemon sends it: per-model efforts.
+let agyRow: [String: Any] = ["harnesses": [
+    ["id": "antigravity", "label": "Antigravity", "available": true,
+     "models": [["id": "gemini-4-neon", "label": "Gemini 4 Neon", "efforts": ["low", "medium", "high", "xhigh"],
+                 "default_effort": "high"],
+                ["id": "claude-opus-5-5", "label": "Claude Opus 5.5"]],
+     "modes": ["default", "accept-edits", "auto", "plan", "full-access"], "default_model": NSNull()],
+]]
+let agy = H.parse(agyRow)?.first
+expect("antigravity: parsed", agy?.id == "antigravity" && agy?.models.count == 2)
+expect("antigravity: efforts", agy?.models[0].efforts == ["low", "medium", "high", "xhigh"]
+       && agy?.models[0].defaultEffort == "high")
+expect("antigravity: no efforts listed = none", agy?.models[1].efforts == [])
+expect("antigravity: name", H.name("antigravity") == "Antigravity")
+expect("antigravity: modes kept", agy?.modes.contains("accept-edits") == true)
+let agyPick = H.validate(H.Pick(harness: "antigravity", model: "gemini-4-neon", mode: "plan"),
+                         harnesses: agy.map { [$0] }, server: "mac")
+expect("antigravity: pick fits", agyPick.note == nil && agyPick.pick.model == "gemini-4-neon" && agyPick.pick.mode == "plan")
+
 if failures > 0 {
     print("\(failures) failed")
     exit(1)

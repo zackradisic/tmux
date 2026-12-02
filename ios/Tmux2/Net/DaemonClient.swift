@@ -421,14 +421,17 @@ final class DaemonClient {
         Task { _ = try? await request(agent.body("unfollow"), label: "unfollow") }
     }
 
-    /// `priority` `now` steers the running turn; `next` (the default) queues.
-    func send(_ agent: AgentRef, text: String, msg: String, steer: Bool) async throws -> (delivered: Bool, duplicate: Bool) {
+    /// `priority`: `queue` (held while the agent works, PROTOCOL.md "Queued
+    /// messages"), `now`, or nil (the daemon's `next`: into the running
+    /// turn for Claude). The reply says delivered or queued.
+    func send(_ agent: AgentRef, text: String, msg: String, priority: String?) async throws -> SendOutcome {
         var body = agent.body("send")
         body["text"] = text
         body["msg"] = msg
-        if steer { body["priority"] = "now" }
-        let map = try await request(body, label: "Send") as? [String: Any]
-        return (map?["delivered"] as? Bool ?? false, map?["duplicate"] as? Bool ?? false)
+        if let priority { body["priority"] = priority }
+        let reply = try await request(body, label: "Send")
+        guard let outcome = SendOutcome.parse(reply) else { throw DaemonFailure.remote("the daemon did not take it") }
+        return outcome
     }
 
     func answer(_ agent: AgentRef, request id: String?, decision: String?, answers: [String: String], text: String?) async throws {
@@ -444,10 +447,11 @@ final class DaemonClient {
         _ = try await request(agent.body("interrupt"), label: "Stop")
     }
 
-    func set(_ agent: AgentRef, model: String?, permissionMode: String?) async throws {
+    func set(_ agent: AgentRef, model: String?, permissionMode: String?, effort: String? = nil) async throws {
         var body = agent.body("set")
         if let model { body["model"] = model }
         if let permissionMode { body["permission_mode"] = permissionMode }
+        if let effort { body["effort"] = effort }
         _ = try await request(body, label: "Settings")
     }
 

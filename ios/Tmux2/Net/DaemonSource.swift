@@ -20,7 +20,7 @@ protocol DaemonSource: AgentSource {
     func search(_ query: String, limit: Int) async throws -> [LocalDaemon.SearchHit]
     func setSetting(_ key: String, _ value: Any)
     func successor(of agent: AgentRef) -> AgentRef?
-    func deliver(_ text: String, to agent: Agent, steer: Bool, msg: String) async throws -> SendReceipt
+    func deliver(_ text: String, to agent: Agent, priority: String?, msg: String) async throws -> SendReceipt
     func kill(_ agent: Agent) async throws
     /// One request as PROTOCOL.md writes it; the reply's body.
     func call(_ body: [String: Any], label: String, seconds: Double) async throws -> Any?
@@ -96,9 +96,9 @@ extension DaemonSource {
     /// `send` with files: uploaded first, then named. The text may be empty.
     /// `progress` gets the share of the files' bytes uploaded, 0...1.
     /// Cancelling the task stops between chunks.
-    func deliver(_ text: String, files: [OutgoingFile], to agent: Agent, steer: Bool, msg: String,
+    func deliver(_ text: String, files: [OutgoingFile], to agent: Agent, priority: String?, msg: String,
                  progress: ((Double) -> Void)? = nil) async throws -> SendReceipt {
-        guard !files.isEmpty else { return try await deliver(text, to: agent, steer: steer, msg: msg) }
+        guard !files.isEmpty else { return try await deliver(text, to: agent, priority: priority, msg: msg) }
         var ids: [String] = []
         let total = max(1, files.reduce(0) { $0 + $1.data.count })
         var done = 0
@@ -113,10 +113,46 @@ extension DaemonSource {
         body["text"] = text
         body["msg"] = msg
         body["attachments"] = ids
-        if steer { body["priority"] = "now" }
-        let result = try await call(body, label: "Send", seconds: 30) as? [String: Any]
-        guard result?["delivered"] as? Bool ?? false else { throw SourceError.unsupported("Delivery") }
-        return SendReceipt(msg: msg, duplicate: result?["duplicate"] as? Bool ?? false)
+        if let priority { body["priority"] = priority }
+        let reply = try await call(body, label: "Send", seconds: 30)
+        guard let outcome = SendOutcome.parse(reply) else { throw SourceError.unsupported("Delivery") }
+        return SendReceipt(msg: msg, outcome: outcome)
+    }
+
+    // PROTOCOL.md "Queued messages": routed to the agent's own node like
+    // `send`. Each change comes back as the row's `queue`.
+
+    /// Delivered now with priority `now` (Claude: into the running turn;
+    /// Codex and Antigravity: the turn stops first), off the queue.
+    func queueSteer(_ agent: Agent, qid: String) async throws {
+        var body = agent.ref.body("queue_steer")
+        body["qid"] = qid
+        _ = try await call(body, label: "Steer", seconds: 30)
+    }
+
+    func queueEdit(_ agent: Agent, qid: String, text: String) async throws {
+        var body = agent.ref.body("queue_edit")
+        body["qid"] = qid
+        body["text"] = text
+        _ = try await call(body, label: "Edit", seconds: 15)
+    }
+
+    func queueDrop(_ agent: Agent, qid: String) async throws {
+        var body = agent.ref.body("queue_drop")
+        body["qid"] = qid
+        _ = try await call(body, label: "Delete", seconds: 15)
+    }
+
+    /// `to`: the index it moves to, 0 = next to go.
+    func queueMove(_ agent: Agent, qid: String, to: Int) async throws {
+        var body = agent.ref.body("queue_move")
+        body["qid"] = qid
+        body["to"] = to
+        _ = try await call(body, label: "Move", seconds: 15)
+    }
+
+    func queueResume(_ agent: Agent) async throws {
+        _ = try await call(agent.ref.body("queue_resume"), label: "Resume", seconds: 15)
     }
 }
 

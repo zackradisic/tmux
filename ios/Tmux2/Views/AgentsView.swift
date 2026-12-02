@@ -317,7 +317,8 @@ struct AgentsView: View {
             } else {
                 Button("Archive", systemImage: "archivebox") { act(agent, "archive") }
             }
-            if agent.isEnded, agent.isClaude || agent.harnessID == HarnessChoice.opencode {
+            if agent.isEnded, agent.isClaude || agent.harnessID == HarnessChoice.opencode
+                || agent.harnessID == HarnessChoice.antigravity {
                 Divider()
                 Button("Resume", systemImage: "play.circle") { resume(agent) }
             }
@@ -1523,6 +1524,10 @@ struct HarnessMark: View {
                 HarnessArt.openCodeOuter.fill(dark ? Color(white: 0xF1 / 255) : Color(white: 0x21 / 255),
                                               style: FillStyle(eoFill: true))
             }
+        case "antigravity":
+            // z3 draws Antigravity as ▲; here the same triangle in Google blue.
+            Image(systemName: "triangle.fill").font(.system(size: side * 0.72, weight: .bold))
+                .foregroundStyle(Color(red: 0x42 / 255, green: 0x85 / 255, blue: 0xF4 / 255))
         case "codex":
             // T3 draws Codex with the OpenAI knot.
             HarnessArt.openAI.fill(dark ? Color(white: 0xE5 / 255) : Color(white: 0x17 / 255),
@@ -1537,6 +1542,7 @@ struct HarnessMark: View {
         case "claude": "Claude Code"
         case "opencode": "OpenCode"
         case "codex": "Codex"
+        case "antigravity": "Antigravity"
         default: kind ?? "Agent"
         }
     }

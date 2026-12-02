@@ -8,11 +8,15 @@ import Foundation
 enum HarnessChoice {
     static let claude = "claude"
     static let opencode = "opencode"
+    static let antigravity = "antigravity"
 
     struct Model: Equatable {
         var id: String
         var label: String
         var recent = false
+        /// The effort levels it takes (Codex, Antigravity); empty = none.
+        var efforts: [String] = []
+        var defaultEffort: String?
     }
 
     struct Harness: Equatable {
@@ -30,6 +34,7 @@ enum HarnessChoice {
         case claude: "Claude Code"
         case opencode: "OpenCode"
         case "codex": "Codex"
+        case antigravity: "Antigravity"
         case let other: other
         }
     }
@@ -42,7 +47,8 @@ enum HarnessChoice {
             guard let id = map["id"] as? String, !id.isEmpty else { return nil }
             let models = (map["models"] as? [[String: Any]] ?? []).compactMap { m -> Model? in
                 guard let mid = m["id"] as? String else { return nil }
-                return Model(id: mid, label: m["label"] as? String ?? mid, recent: m["recent"] as? Bool ?? false)
+                return Model(id: mid, label: m["label"] as? String ?? mid, recent: m["recent"] as? Bool ?? false,
+                             efforts: m["efforts"] as? [String] ?? [], defaultEffort: m["default_effort"] as? String)
             }
             return Harness(id: id, label: map["label"] as? String ?? name(id),
                            available: map["available"] as? Bool ?? true,

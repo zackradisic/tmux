@@ -73,6 +73,10 @@ struct Agent: Decodable, Hashable {
     var reason: String?
     var can: [String]?
     var permission_mode: String?
+    /// Codex and Antigravity rows: their own mode and effort (PROTOCOL.md
+    /// "Codex", "Antigravity"); Claude's mode is `permission_mode`.
+    var mode: String?
+    var effort: String?
     var waiting_for: String?
     var workspace: Workspace?
     /// Rows a replica holds for another node: the link's name here.
@@ -84,6 +88,12 @@ struct Agent: Decodable, Hashable {
     var scratch: Bool?
     /// A fork's source (PROTOCOL.md "Fork"): `{agent, node}`.
     var forked_from: ForkedFrom?
+    /// Messages the daemon holds until the agent is idle (PROTOCOL.md
+    /// "Queued messages"), in delivery order; absent when empty.
+    var queue: [QueuedMessage]?
+    /// A user interrupt paused the queue: nothing is sent until a send,
+    /// a steer or `queue_resume`.
+    var queue_paused: Bool?
     struct ForkedFrom: Decodable, Hashable {
         var agent: String
         var node: String?
@@ -119,8 +129,8 @@ struct Agent: Decodable, Hashable {
         case owned, pid, state, node, started_ms
         case title_source, slug, project_source, branch, harness_version, harness, life, archived
         case daemonUnread = "unread"
-        case reason, can, permission_mode, waiting_for, workspace, link, remote, link_down, link_down_since, scratch
-        case forked_from
+        case reason, can, permission_mode, mode, effort, waiting_for, workspace, link, remote, link_down, link_down_since, scratch
+        case forked_from, queue, queue_paused
     }
 
     struct Workspace: Decodable, Hashable {
@@ -163,6 +173,9 @@ struct Agent: Decodable, Hashable {
         return "claude"
     }
     var isClaude: Bool { harnessID == "claude" }
+    /// The mode in its harness's terms: Claude's permission mode, else the
+    /// row's `mode`.
+    var currentMode: String? { isClaude ? permission_mode : mode ?? permission_mode }
     var shortID: String { String(id.split(separator: ":").last?.prefix(8) ?? "") }
 
     /// How another agent addresses this one (`agenthub msg send <to>`,

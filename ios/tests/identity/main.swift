@@ -134,7 +134,7 @@ expect("unfollow: names the node",
 line.deliver(["transcript": twin, "items": [["key": "only"]]])
 expect("growth: no node, one follow left with the id: that one", gotMorph == 2 && gotHome == 1)
 
-for (op, run) in [("send", { _ = try await client.send(morph.ref, text: "x", msg: "m", steer: false) }),
+for (op, run) in [("send", { _ = try await client.send(morph.ref, text: "x", msg: "m", priority: "queue") }),
                   ("get", { _ = try await client.get(morph.ref) }),
                   ("act", { _ = try await client.act(morph.ref, verb: "view", value: nil) }),
                   ("interrupt", { try await client.interrupt(morph.ref) }),

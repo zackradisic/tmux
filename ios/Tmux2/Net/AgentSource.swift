@@ -61,7 +61,13 @@ protocol AgentSource: AnyObject, Sendable {
     func answer(_ agent: Agent, _ answer: RequestAnswer) async throws
     /// Model and permission mode: agents the source started itself.
     func canSet(_ agent: Agent) -> Bool
-    func set(_ agent: Agent, model: String?, permissionMode: String?) async throws
+    func set(_ agent: Agent, model: String?, permissionMode: String?, effort: String?) async throws
+}
+
+extension AgentSource {
+    func set(_ agent: Agent, model: String?, permissionMode: String?) async throws {
+        try await set(agent, model: model, permissionMode: permissionMode, effort: nil)
+    }
 }
 
 struct SpawnOptions {
@@ -142,7 +148,7 @@ extension AgentSource {
     func canSet(_ agent: Agent) -> Bool { false }
     func interrupt(_ agent: Agent) async throws { throw SourceError.unsupported("Stop") }
     func answer(_ agent: Agent, _ answer: RequestAnswer) async throws { throw SourceError.unsupported("Answer") }
-    func set(_ agent: Agent, model: String?, permissionMode: String?) async throws {
+    func set(_ agent: Agent, model: String?, permissionMode: String?, effort: String?) async throws {
         throw SourceError.unsupported("Settings")
     }
 }

@@ -168,10 +168,10 @@ final class NewChats {
         config.cwd = source.scratch == true ? "" : source.cwd ?? ""
         // Its harness too: an OpenCode agent's model means nothing to Claude.
         let harness = source.harnessID
-        if harness == HarnessChoice.claude || harness == HarnessChoice.opencode {
+        if harness == HarnessChoice.claude || harness == HarnessChoice.opencode || harness == HarnessChoice.antigravity {
             config.harness = harness == HarnessChoice.claude ? nil : harness
             config.model = source.model ?? ""
-            config.mode = source.permission_mode ?? ""
+            config.mode = source.currentMode ?? ""
         }
         config.project = source.project ?? ""
         configs[agent.key] = config
