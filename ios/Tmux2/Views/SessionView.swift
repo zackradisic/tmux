@@ -872,7 +872,7 @@ struct SessionView: View {
     /// opens that list under the line; closed by default, remembered per
     /// chat while the app runs.
     @ViewBuilder private var tasks: some View {
-        let running = items.filter(\.isTask)
+        let running = items.filter(\.isTask) + rowTasks
         if working || !running.isEmpty {
             let open = tasksOpen ?? TaskListMemory.isOpen(row)
             VStack(alignment: .leading, spacing: Theme.Space.xs) {
@@ -934,6 +934,17 @@ struct SessionView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, Theme.Space.gutter)
+        }
+    }
+
+    /// Antigravity's subagents, from the row: they run detached, so no
+    /// transcript call stays running while they work. Claude's come from
+    /// the transcript alone.
+    private var rowTasks: [Item] {
+        guard row.harnessID == "antigravity" else { return [] }
+        return (row.subagents ?? []).compactMap {
+            Item(["key": "subagent:\($0.id)", "kind": "tool", "name": "Agent", "state": "running",
+                  "input": ["description": $0.desc ?? "", "subagent_type": $0.type ?? "Subagent"]])
         }
     }
 
@@ -1413,6 +1424,7 @@ struct SessionView: View {
             if row.canForkHere, !isDraft {
                 Section {
                     Button("Fork…", systemImage: "arrow.triangle.branch") { forking = ForkRequest(at: nil) }
+                    Button("Fork with prompt…", systemImage: "arrow.triangle.branch") { forking = ForkRequest(at: nil, withPrompt: true) }
                 }
             }
             if settable, !models.isEmpty {

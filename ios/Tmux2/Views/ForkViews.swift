@@ -6,6 +6,8 @@ struct ForkRequest: Identifiable {
     let id = UUID()
     /// A Claude message uuid (`fork`'s `at`); nil is the whole conversation.
     var at: String?
+    /// "Fork with prompt…": the sheet asks for the fork's first message.
+    var withPrompt = false
 }
 
 extension Agent {
@@ -31,7 +33,7 @@ struct ChatFork: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .sheet(item: $request) { request in ForkAgentSheet(agent: agent, at: request.at) }
+            .sheet(item: $request) { request in ForkAgentSheet(agent: agent, at: request.at, withPrompt: request.withPrompt) }
             #if DEBUG
             .task {
                 // TMUX2_TEST_FORK=1: the sheet; =at: from the last message; GO: press Fork.
@@ -44,14 +46,18 @@ struct ChatFork: ViewModifier {
     }
 }
 
-/// `fork {agent, name?, model?, mode?, at?}`: a name (the source's title
-/// with " (fork)"), and model and mode left to inherit unless picked. The
-/// daemon's error is shown as it says it.
+/// `fork {agent, name?, model?, mode?, at?, prompt?}`: a name (the
+/// source's title with " (fork)"), and model and mode left to inherit
+/// unless picked; with `withPrompt` also the fork's first message (sent
+/// once the fork holds the copy). The daemon's error is shown as it says it.
 struct ForkAgentSheet: View {
     @Environment(Fleet.self) private var fleet
     @Environment(\.dismiss) private var dismiss
     let agent: Agent
     var at: String?
+    var withPrompt = false
+
+    @State private var prompt = ""
 
     @State private var name = ""
     @State private var model = ""
@@ -79,6 +85,16 @@ struct ForkAgentSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                if withPrompt {
+                    Section {
+                        TextField("What should the fork do?", text: $prompt, axis: .vertical)
+                            .lineLimit(3...10)
+                    } header: {
+                        Text("First message")
+                    } footer: {
+                        Text("Sent to the fork once it has the copy of this conversation.")
+                    }
+                }
                 Section {
                     TextField("Name", text: $name)
                 } footer: {
@@ -100,14 +116,14 @@ struct ForkAgentSheet: View {
                 }
             }
             .formStyle(.grouped)
-            .navigationTitle(at == nil ? "Fork \(agent.title)" : "Fork from here")
+            .navigationTitle(withPrompt ? "Fork with prompt" : at == nil ? "Fork \(agent.title)" : "Fork from here")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    if forking { ProgressView() } else { Button("Fork") { fork() }.disabled(daemon?.state != .online) }
+                    if forking { ProgressView() } else { Button("Fork") { fork() }.disabled(daemon?.state != .online || (withPrompt && trimmedPrompt.isEmpty)) }
                 }
             }
             .onAppear { if name.isEmpty { name = "\(agent.title) (fork)" } }
@@ -126,9 +142,13 @@ struct ForkAgentSheet: View {
         .presentationDetents([.medium, .large])
     }
 
+    private var trimmedPrompt: String { prompt.trimmingCharacters(in: .whitespacesAndNewlines) }
+
     private func fork() {
         guard let daemon, !forking else { return }
+        if withPrompt && trimmedPrompt.isEmpty { return }
         var body = agent.ref.body("fork")
+        if withPrompt { body["prompt"] = trimmedPrompt }
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         if !trimmed.isEmpty { body["name"] = trimmed }
         if !model.isEmpty { body["model"] = model }

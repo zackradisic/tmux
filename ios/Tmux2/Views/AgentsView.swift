@@ -32,6 +32,8 @@ struct AgentsView: View {
     @State private var selected: String?
     @State private var forking: Agent?
     @State private var daemonFork: Agent?
+    /// The daemon fork sheet asks for the fork's first message.
+    @State private var daemonForkPrompt = false
     /// The id `spawn` answered, until its row shows up.
     @State private var pendingOpen: String?
     @AppStorage("grouping") private var grouping = Grouping.project
@@ -271,7 +273,8 @@ struct AgentsView: View {
             Button("Copy ID", systemImage: "doc.on.doc") { agent.copyAddress() }
             if daemon != nil, agent.canForkHere {
                 // agenthubd's `fork` (ForkViews).
-                Button("Fork…", systemImage: "arrow.triangle.branch") { daemonFork = agent }
+                Button("Fork…", systemImage: "arrow.triangle.branch") { daemonForkPrompt = false; daemonFork = agent }
+                Button("Fork with prompt…", systemImage: "arrow.triangle.branch") { daemonForkPrompt = true; daemonFork = agent }
             } else if agent.canFork {
                 Button("Fork…", systemImage: "arrow.branch") { forking = agent }
             }
@@ -858,7 +861,7 @@ struct AgentsView: View {
             if let forking { ForkSheet(agent: forking) }
         }
         .sheet(isPresented: Binding(get: { daemonFork != nil }, set: { if !$0 { daemonFork = nil } })) {
-            if let daemonFork { ForkAgentSheet(agent: daemonFork) }
+            if let daemonFork { ForkAgentSheet(agent: daemonFork, withPrompt: daemonForkPrompt) }
         }
         .confirmationDialog("End this session?",
                             isPresented: Binding(get: { ending != nil }, set: { if !$0 { ending = nil } }),
