@@ -94,6 +94,15 @@ struct Agent: Decodable, Hashable {
     /// A user interrupt paused the queue: nothing is sent until a send,
     /// a steer or `queue_resume`.
     var queue_paused: Bool?
+    /// Subagents the daemon sees running for this agent (PROTOCOL.md row
+    /// fields). Only Antigravity's are drawn from here: its children run
+    /// detached, so the transcript never shows them still going.
+    var subagents: [Subagent]?
+    struct Subagent: Decodable, Hashable {
+        var id: String
+        var desc: String?
+        var type: String?
+    }
     struct ForkedFrom: Decodable, Hashable {
         var agent: String
         var node: String?
@@ -130,7 +139,7 @@ struct Agent: Decodable, Hashable {
         case title_source, slug, project_source, branch, harness_version, harness, life, archived
         case daemonUnread = "unread"
         case reason, can, permission_mode, mode, effort, waiting_for, workspace, link, remote, link_down, link_down_since, scratch
-        case forked_from, queue, queue_paused
+        case forked_from, queue, queue_paused, subagents
     }
 
     struct Workspace: Decodable, Hashable {
