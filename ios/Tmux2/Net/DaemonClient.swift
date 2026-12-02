@@ -148,6 +148,9 @@ final class DaemonClient {
     /// and `node`, as PROTOCOL.md "One id on two nodes" matches them.
     private var follows: [AgentRef: (Any?) -> Void] = [:]
     private(set) var closed = false
+    /// When the last line came in: a link that hears from its daemon is up,
+    /// with no ping needed (`RemoteDaemon.watch`).
+    private(set) var lastHeard = Date()
     /// Ask for deflated long lines in `hello`. Worth it over ssh; on this
     /// Mac's socket inflating costs more than the bytes saved.
     var compress = false
@@ -235,6 +238,7 @@ final class DaemonClient {
     private var closing = false
 
     private func receive(_ text: String) {
+        lastHeard = Date()
         if parsing || !backlog.isEmpty || text.utf8.count > Self.offMain {
             backlog.append(text)
             pump()

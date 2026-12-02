@@ -192,12 +192,36 @@ final class RemoteDaemon: DaemonSource {
                     if self.client === client {
                         state = .online
                         freshAt = Date()
+                        watch(client)
                     }
                 } catch {
                     // Always end this attempt: a run left waiting here kept
                     // the link "connecting" for good.
                     client.close()
                     end(Self.describe(error, client))
+                }
+            }
+        }
+    }
+
+    /// A connection that goes quiet without closing (the host asleep, a
+    /// hotspot that dropped the route) must not keep reading as up: sends
+    /// to it sat in the dead ssh stream until the host woke. Every 20 s
+    /// with nothing heard, a `hello`; no answer in 15 s ends the
+    /// connection, and `run` reconnects (offline meanwhile, so `Fleet`
+    /// routes around it). In the background iOS suspends this; `wake`
+    /// checks on the way back.
+    private func watch(_ client: DaemonClient) {
+        Task { [weak self] in
+            while true {
+                try? await Task.sleep(for: .seconds(20))
+                guard let self, self.client === client, !client.closed else { return }
+                guard Date().timeIntervalSince(client.lastHeard) >= 20 else { continue }
+                do {
+                    _ = try await client.request(["op": "hello"], label: "hello", seconds: 15)
+                } catch {
+                    if self.client === client { self.endServe?("No answer from \(self.host.name) in 15 s") }
+                    return
                 }
             }
         }

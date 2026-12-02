@@ -40,7 +40,14 @@ let harnesses = parsed ?? []
 let groups = H.groups(harnesses)
 expect("groups: Claude Code first", groups.map(\.id) == ["claude", "opencode"])
 expect("groups: OpenCode recents first", groups[1].models.map(\.id) == ["morph-kimik3-fast", "morph-dsv41flash"])
-expect("groups: Claude order kept", groups[0].models.map(\.id) == ["default", "opus", "claude-opus-5-5"])
+// Aliases the daemon leaves out (an older one stops at haiku) go after the
+// ones it sends, before its recent full ids.
+expect("groups: Claude order kept", groups[0].models.map(\.id) == ["default", "opus", "sonnet", "haiku", "fable", "claude-opus-5-5"])
+expect("aliases: fable added to an old daemon's list",
+       H.withClaudeAliases(["default", "opus", "sonnet", "haiku", "claude-opus-5-5"].map { H.Model(id: $0, label: $0) }).map(\.id)
+       == ["default", "opus", "sonnet", "haiku", "fable", "claude-opus-5-5"])
+expect("aliases: a full list is left alone",
+       H.withClaudeAliases(H.claudeAliases).map(\.id) == ["default", "opus", "sonnet", "haiku", "fable"])
 
 // A Kimi pick fits this server.
 let kimi = H.Pick(harness: "opencode", model: "morph-kimik3-fast", mode: "")

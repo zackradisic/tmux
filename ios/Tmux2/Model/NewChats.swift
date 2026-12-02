@@ -297,7 +297,7 @@ final class NewChats {
                 let folders = (row["recent_folders"] as? [[String: Any]] ?? []).compactMap { $0["cwd"] as? String }
                 return Node(id: row["node"] as? String ?? "", name: row["name"] as? String ?? source.name,
                             link: row["link"] as? String, online: row["online"] as? Bool ?? true,
-                            models: models.isEmpty ? Self.aliases : models,
+                            models: models.isEmpty ? Self.aliases : Self.withAliases(models),
                             modes: row["permission_modes"] as? [String] ?? PermissionMode.allCases.map(\.rawValue),
                             folders: folders,
                             scratch: (row["scratch"] as? [String: Any])?["available"] as? Bool ?? false,
@@ -312,7 +312,18 @@ final class NewChats {
         }
     }
 
-    static let aliases: [(id: String, label: String)] = [("default", "Default"), ("opus", "Opus"), ("sonnet", "Sonnet"), ("haiku", "Haiku")]
+    static let aliases: [(id: String, label: String)] = [("default", "Default"), ("opus", "Opus"), ("sonnet", "Sonnet"), ("haiku", "Haiku"), ("fable", "Fable")]
+
+    /// A daemon's list with any alias it does not send yet put in after
+    /// its own aliases (an older daemon's list stops at haiku).
+    static func withAliases(_ models: [(id: String, label: String)]) -> [(id: String, label: String)] {
+        let missing = aliases.filter { a in !models.contains { $0.id == a.id } }
+        guard !missing.isEmpty else { return models }
+        let at = models.lastIndex { m in aliases.contains { $0.id == m.id } }.map { $0 + 1 } ?? 0
+        var out = models
+        out.insert(contentsOf: missing, at: at)
+        return out
+    }
 
     private func fallback(_ source: any DaemonSource) -> [Node] {
         func folders(_ link: String?) -> [String] {

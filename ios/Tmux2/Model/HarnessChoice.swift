@@ -45,11 +45,28 @@ enum HarnessChoice {
                 return Model(id: mid, label: m["label"] as? String ?? mid, recent: m["recent"] as? Bool ?? false)
             }
             return Harness(id: id, label: map["label"] as? String ?? name(id),
-                           available: map["available"] as? Bool ?? true, models: models,
+                           available: map["available"] as? Bool ?? true,
+                           models: id == claude ? withClaudeAliases(models) : models,
                            modes: map["modes"] as? [String] ?? map["permission_modes"] as? [String] ?? [],
                            defaultModel: map["default_model"] as? String)
         }
         return harnesses.isEmpty ? nil : harnesses
+    }
+
+    /// Claude Code's aliases, in the picker's order.
+    static let claudeAliases = [Model(id: "default", label: "Default"), Model(id: "opus", label: "Opus"),
+                                Model(id: "sonnet", label: "Sonnet"), Model(id: "haiku", label: "Haiku"),
+                                Model(id: "fable", label: "Fable")]
+
+    /// Claude's list with any alias the daemon does not send yet (an older
+    /// daemon's stops at haiku) put in after the aliases it does send.
+    static func withClaudeAliases(_ models: [Model]) -> [Model] {
+        let missing = claudeAliases.filter { a in !models.contains { $0.id == a.id } }
+        guard !missing.isEmpty else { return models }
+        let at = models.lastIndex { m in claudeAliases.contains { $0.id == m.id } }.map { $0 + 1 } ?? 0
+        var out = models
+        out.insert(contentsOf: missing, at: at)
+        return out
     }
 
     /// The picker's order: Claude Code first, then the others as sent;

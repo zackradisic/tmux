@@ -152,9 +152,28 @@ final class Fleet {
         return rows + links.flatMap(\.agents).filter { $0.ended_ms == nil }
     }
 
+    /// Where an agent's requests go: straight to the host that runs it when
+    /// the phone reaches that host itself and it is up, else the host its
+    /// row came from. A row the first host listed for a linked node (a
+    /// replica showing the home Mac's agents) otherwise sent everything
+    /// through that host, so a sleeping MacBook held up messages to agents
+    /// that were not on it.
     func source(for agent: Agent) -> (any AgentSource)? {
-        sources.first { $0.name == agent.host }
+        #if os(iOS)
+        if let owner = owner(of: agent) { return owner }
+        #endif
+        return sources.first { $0.name == agent.host }
     }
+
+    #if os(iOS)
+    /// The online host whose daemon is the agent's node and lists it.
+    private func owner(of agent: Agent) -> RemoteDaemon? {
+        guard let node = agent.node else { return nil }
+        return remotes.first { remote in
+            remote.node == node && remote.state == .online && remote.agents.contains { $0.ref == agent.ref }
+        }
+    }
+    #endif
 
     /// The agent's current row, which moves as the list refreshes.
     func current(_ agent: Agent) -> Agent {
