@@ -18,6 +18,10 @@ final class RemoteDaemon: DaemonSource {
             #if DEBUG
             if DaemonClient.tracing, state != oldValue { DaemonClient.trace("link \(host.name) \(state)") }
             #endif
+            if state != oldValue {
+                let took = connectingSince.map { String(format: " after %.1fs", Date().timeIntervalSince($0)) } ?? ""
+                LinkLog.note("\(host.name) \(host.user)@\(host.address): \(state)\(state == .connecting ? "" : took)")
+            }
         }
     }
     private(set) var agents: [Agent] = []
@@ -58,6 +62,34 @@ final class RemoteDaemon: DaemonSource {
         self.host = host
         self.jumps = jumps
         restoreCache()
+        #if os(iOS)
+        netWatch = NetWatch.shared.onChange { [weak self] in self?.networkChanged() }
+        #endif
+    }
+
+    @ObservationIgnored private var netWatch: UUID?
+
+    /// The phone moved network (Wi-Fi to cellular, a new cell, back): a link
+    /// that is not up tries again now instead of waiting out its back-off;
+    /// one that says it is up must answer a `hello` within 4 s or start over
+    /// (its socket may be bound to the network that just went away).
+    private func networkChanged() {
+        guard loop != nil else { return }
+        LinkLog.note("\(host.name): network changed while \(state)")
+        guard let client, !client.closed, state == .online else {
+            restart()
+            return
+        }
+        Task {
+            do {
+                _ = try await client.request(["op": "hello"], label: "hello", seconds: 4)
+            } catch {
+                if self.client === client {
+                    LinkLog.note("\(host.name): no hello in 4 s after the network change, reconnecting")
+                    restart()
+                }
+            }
+        }
     }
 
     // MARK: Connection
