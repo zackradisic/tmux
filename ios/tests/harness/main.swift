@@ -120,6 +120,16 @@ expect("draft mode: unlisted bypass not invented",
        H.draftMode("", harness: noBypass, skipPrompts: true, chosen: false) == "")
 expect("draft mode: OpenCode left alone",
        H.draftMode("build", harness: slashed[0], skipPrompts: true, chosen: false) == "build")
+let agyModes = H.Harness(id: "antigravity", label: "Antigravity", available: true, models: [],
+                         modes: ["default", "accept-edits", "auto", "plan", "full-access"], defaultModel: nil)
+expect("bypass: Antigravity's is full-access", H.bypassMode(agyModes) == "full-access")
+expect("draft mode: Antigravity fresh draft is full access (setting off too)",
+       H.draftMode("", harness: agyModes, skipPrompts: false, chosen: false) == "full-access")
+var agyPlan = agyModes
+agyPlan.defaultMode = "plan"
+expect("draft mode: the daemon's default_mode", H.draftMode("", harness: agyPlan, skipPrompts: false, chosen: false) == "plan")
+expect("draft mode: Antigravity chip choice kept",
+       H.draftMode("default", harness: agyModes, skipPrompts: true, chosen: true) == "default")
 expect("migrate: v1 Ask dropped", H.migratedMode("acceptEdits", from: 0) == "")
 expect("migrate: v1 bypass kept", H.migratedMode("bypassPermissions", from: 1) == "bypassPermissions")
 expect("migrate: v2 pick kept", H.migratedMode("plan", from: 2) == "plan")

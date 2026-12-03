@@ -42,6 +42,9 @@ struct SessionView: View {
     @State private var choosingPhotos = false
     @State private var choosingFiles = false
     @State private var stopping = false
+    /// Stop asked on an Antigravity agent with subagents running: how many
+    /// (its cancel stops them all, so it is confirmed first).
+    @State private var stopAll: Int?
     @State private var testsRan = false
     /// Messages sent from here until the transcript shows them, each with
     /// where it is (`Delivery`).
@@ -234,6 +237,14 @@ struct SessionView: View {
         .onChange(of: row.queue) {
             let live = Set((row.queue ?? []).map(\.qid))
             queueGone = queueGone.filter { live.contains($0) }
+        }
+        .confirmationDialog(stopAll.map { "Stopping also stops \($0) running subagent\($0 == 1 ? "" : "s")" } ?? "",
+                            isPresented: Binding(get: { stopAll != nil }, set: { if !$0 { stopAll = nil } }),
+                            titleVisibility: .visible) {
+            Button("Stop everything", role: .destructive) { stop(force: true) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Antigravity cannot stop the turn alone. To redirect it and keep the subagents, send a message and hold Send for Steer.")
         }
         .navigationTitle(isDraft ? "New chat" : row.title)
         .navigationSubtitle(isDraft ? "" : stateLine)
@@ -1528,7 +1539,7 @@ struct SessionView: View {
         guard let at = outbox.firstIndex(where: { $0.id == msg }) else { return }
         outbox[at].state = .sending
         let out = outbox[at]
-        let priority = SendRules.priority(steer: out.steer, canQueue: row.allows("queue"))
+        let priority = SendRules.priority(steer: out.steer, canQueue: row.allows("queue"), harness: row.harnessID)
         // A bar with Cancel while more than a picture's worth goes up.
         let big = out.files.reduce(0) { $0 + $1.data.count } > 1_000_000
         if big { uploading = 0 }
@@ -1692,13 +1703,19 @@ struct SessionView: View {
         if let at = outbox.firstIndex(where: { $0.id == msg }) { outbox[at].state = state }
     }
 
-    private func stop() {
+    private func stop(force: Bool = false) {
         guard let link else { return }
+        // Antigravity's cancel stops every subagent: never without asking.
+        let kids = row.subagents?.count ?? 0
+        if !force, row.harnessID == HarnessChoice.antigravity, kids > 0 {
+            stopAll = kids
+            return
+        }
         stopping = true
         Task {
             defer { stopping = false }
             do {
-                try await link.interrupt(row)
+                try await link.interrupt(row, force: force)
             } catch {
                 problem = error.localizedDescription
             }

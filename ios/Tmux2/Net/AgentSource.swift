@@ -55,7 +55,9 @@ protocol AgentSource: AnyObject, Sendable {
     /// Stop the running turn. A source may still refuse for one agent; the
     /// error says why.
     func canInterrupt(_ agent: Agent) -> Bool
-    func interrupt(_ agent: Agent) async throws
+    /// `force`: an Antigravity agent's running subagents are stopped too
+    /// (without it the daemon refuses while any run).
+    func interrupt(_ agent: Agent, force: Bool) async throws
     /// Answer the prompt the row carries (`request`), owned or terminal.
     func canAnswer(_ agent: Agent) -> Bool
     func answer(_ agent: Agent, _ answer: RequestAnswer) async throws
@@ -94,6 +96,8 @@ extension PermissionMode {
         case "plan": "Plan"
         case "auto": "Auto"
         case "bypassPermissions": "Skip permissions"
+        case "full-access": "Full access"
+        case "accept-edits": "Accept edits"
         default: raw
         }
     }
@@ -146,7 +150,8 @@ extension AgentSource {
     func canInterrupt(_ agent: Agent) -> Bool { false }
     func canAnswer(_ agent: Agent) -> Bool { false }
     func canSet(_ agent: Agent) -> Bool { false }
-    func interrupt(_ agent: Agent) async throws { throw SourceError.unsupported("Stop") }
+    func interrupt(_ agent: Agent) async throws { try await interrupt(agent, force: false) }
+    func interrupt(_ agent: Agent, force: Bool) async throws { throw SourceError.unsupported("Stop") }
     func answer(_ agent: Agent, _ answer: RequestAnswer) async throws { throw SourceError.unsupported("Answer") }
     func set(_ agent: Agent, model: String?, permissionMode: String?, effort: String?) async throws {
         throw SourceError.unsupported("Settings")

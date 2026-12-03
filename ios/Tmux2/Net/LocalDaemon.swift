@@ -413,7 +413,7 @@ final class LocalDaemon: AgentSource {
     func canSend(_ agent: Agent) -> Bool { agent.allows("send") }
 
     func send(_ text: String, to agent: Agent, steer: Bool) async throws {
-        _ = try await deliver(text, to: agent, priority: SendRules.priority(steer: steer, canQueue: agent.allows("queue")),
+        _ = try await deliver(text, to: agent, priority: SendRules.priority(steer: steer, canQueue: agent.allows("queue"), harness: agent.harnessID),
                               msg: UUID().uuidString.lowercased())
     }
 
@@ -458,8 +458,10 @@ final class LocalDaemon: AgentSource {
     func canAnswer(_ agent: Agent) -> Bool { agent.request != nil && agent.allows("answer") }
     func canSet(_ agent: Agent) -> Bool { agent.allows("set") }
 
-    func interrupt(_ agent: Agent) async throws {
-        _ = try await request(agent.ref.body("interrupt"), label: "Stop")
+    func interrupt(_ agent: Agent, force: Bool) async throws {
+        var body = agent.ref.body("interrupt")
+        if force { body["force"] = true }
+        _ = try await request(body, label: "Stop")
     }
 
     func answer(_ agent: Agent, _ answer: RequestAnswer) async throws {

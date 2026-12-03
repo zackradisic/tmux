@@ -28,6 +28,8 @@ expect("reply: not a map", SendOutcome.parse("ok") == nil && SendOutcome.parse(n
 expect("priority: send queues", SendRules.priority(steer: false, canQueue: true) == "queue")
 expect("priority: steer has none", SendRules.priority(steer: true, canQueue: true) == nil)
 expect("priority: no queue in can", SendRules.priority(steer: false, canQueue: false) == nil)
+expect("priority: Antigravity steer is now", SendRules.priority(steer: true, canQueue: true, harness: "antigravity") == "now")
+expect("priority: Antigravity send queues", SendRules.priority(steer: false, canQueue: true, harness: "antigravity") == "queue")
 expect("outdated: send without queue", SendRules.outdated(canSend: true, canQueue: false, linkDown: false))
 expect("outdated: not when it queues", !SendRules.outdated(canSend: true, canQueue: true, linkDown: false))
 expect("outdated: not while the link is down", !SendRules.outdated(canSend: true, canQueue: false, linkDown: true))

@@ -10,9 +10,11 @@ import Foundation
 //   steer, edit, delete or reorder it. The row's `queue` field lists what
 //   is held; `queue_paused` says a user interrupt paused the drain.
 // - Steer sends with no priority (the daemon's `next`: Claude takes it
-//   into the running turn). Codex and Antigravity have no mid-turn input:
-//   the daemon holds it like a queued one, and the strip's steer
-//   (`queue_steer`, priority `now`) stops the turn and sends it.
+//   into the running turn). Antigravity's steer is priority `now`: agy
+//   takes a second prompt into the running turn, nothing cancelled (its
+//   subagents go on). Codex has no mid-turn input: the daemon holds it
+//   like a queued one, and the strip's steer (`queue_steer`, priority
+//   `now`) stops the turn and sends it.
 // - A message shows at once as a pending block ("sending…"), then "sent"
 //   (idle agent) or "queued" (delivered while it worked), or red
 //   "not sent: why" with retry / edit / discard; the transcript's echo
@@ -89,9 +91,12 @@ enum SendOutcome: Equatable {
 
 enum SendRules {
     /// z3's choice: send queues where the row can (`queue` in `can`);
-    /// steer, or a daemon too old to queue, sends with no priority.
-    static func priority(steer: Bool, canQueue: Bool) -> String? {
-        !steer && canQueue ? "queue" : nil
+    /// steer, or a daemon too old to queue, sends with no priority. An
+    /// Antigravity steer is `now`: a second prompt agy takes into the
+    /// running turn, nothing cancelled, so its subagents go on.
+    static func priority(steer: Bool, canQueue: Bool, harness: String? = nil) -> String? {
+        if steer, harness == "antigravity" { return "now" }
+        return !steer && canQueue ? "queue" : nil
     }
 
     /// The row's node runs an agenthub older than queueing: it takes

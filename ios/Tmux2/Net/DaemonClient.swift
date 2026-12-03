@@ -443,8 +443,10 @@ final class DaemonClient {
         _ = try await request(body, label: "Answer")
     }
 
-    func interrupt(_ agent: AgentRef) async throws {
-        _ = try await request(agent.body("interrupt"), label: "Stop")
+    func interrupt(_ agent: AgentRef, force: Bool = false) async throws {
+        var body = agent.body("interrupt")
+        if force { body["force"] = true }
+        _ = try await request(body, label: "Stop")
     }
 
     func set(_ agent: AgentRef, model: String?, permissionMode: String?, effort: String? = nil) async throws {

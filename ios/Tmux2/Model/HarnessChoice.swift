@@ -27,6 +27,9 @@ enum HarnessChoice {
         var modes: [String]
         /// Nil: leave `model` out and let the harness choose.
         var defaultModel: String?
+        /// The daemon's mode for a spawn that names none (Antigravity:
+        /// `antigravity_mode`, full access unless configured).
+        var defaultMode: String? = nil
     }
 
     static func name(_ id: String?) -> String {
@@ -54,7 +57,8 @@ enum HarnessChoice {
                            available: map["available"] as? Bool ?? true,
                            models: id == claude ? withClaudeAliases(models) : models,
                            modes: map["modes"] as? [String] ?? map["permission_modes"] as? [String] ?? [],
-                           defaultModel: map["default_model"] as? String)
+                           defaultModel: map["default_model"] as? String,
+                           defaultMode: map["default_mode"] as? String)
         }
         return harnesses.isEmpty ? nil : harnesses
     }
@@ -154,15 +158,27 @@ enum HarnessChoice {
     /// OpenCode's modes are its agents (`build`, `plan`), none of them an
     /// auto-approve, so it has none.
     static func bypassMode(_ harness: Harness?) -> String? {
-        harness?.modes.first { $0 == bypass }
+        guard let harness else { return nil }
+        if let mode = harness.modes.first(where: { $0 == bypass }) { return mode }
+        // Antigravity's: agy without its sandbox, nothing asked.
+        return harness.id == antigravity && harness.modes.contains(fullAccess) ? fullAccess : nil
     }
+
+    /// Antigravity's never-ask mode.
+    static let fullAccess = "full-access"
 
     /// A new chat's mode: with "New chats skip permission prompts" on, the
     /// harness's bypass mode unless the owner chose one for this draft;
     /// otherwise the mode it had (last used, inherited, or the default).
     static func draftMode(_ mode: String, harness: Harness?, skipPrompts: Bool, chosen: Bool) -> String {
-        guard skipPrompts, !chosen, let bypass = bypassMode(harness) else { return mode }
-        return bypass
+        if skipPrompts, !chosen, let bypass = bypassMode(harness) { return bypass }
+        // No mode yet: the daemon's default, shown (Antigravity's full
+        // access), also from a daemon too old to send it.
+        if mode.isEmpty, !chosen, let harness {
+            let fallback = harness.id == antigravity ? fullAccess : nil
+            if let def = harness.defaultMode ?? fallback, harness.modes.contains(def) { return def }
+        }
+        return mode
     }
 
     /// The remembered mode's version: 1 had no setting and remembered the

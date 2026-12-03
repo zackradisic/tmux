@@ -122,8 +122,9 @@ extension DaemonSource {
     // PROTOCOL.md "Queued messages": routed to the agent's own node like
     // `send`. Each change comes back as the row's `queue`.
 
-    /// Delivered now with priority `now` (Claude: into the running turn;
-    /// Codex and Antigravity: the turn stops first), off the queue.
+    /// Delivered now with priority `now` (Claude and Antigravity: into the
+    /// running turn, Antigravity's subagents going on; Codex: the turn
+    /// stops first), off the queue.
     func queueSteer(_ agent: Agent, qid: String) async throws {
         var body = agent.ref.body("queue_steer")
         body["qid"] = qid

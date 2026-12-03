@@ -462,7 +462,7 @@ final class RemoteDaemon: DaemonSource {
     func canSend(_ agent: Agent) -> Bool { agent.allows("send") }
 
     func send(_ text: String, to agent: Agent, steer: Bool) async throws {
-        _ = try await deliver(text, to: agent, priority: SendRules.priority(steer: steer, canQueue: agent.allows("queue")),
+        _ = try await deliver(text, to: agent, priority: SendRules.priority(steer: steer, canQueue: agent.allows("queue"), harness: agent.harnessID),
                               msg: UUID().uuidString.lowercased())
     }
 
@@ -502,7 +502,7 @@ final class RemoteDaemon: DaemonSource {
     func canAnswer(_ agent: Agent) -> Bool { agent.request != nil && agent.allows("answer") }
     func canSet(_ agent: Agent) -> Bool { agent.allows("set") }
 
-    func interrupt(_ agent: Agent) async throws { try await live().interrupt(agent.ref) }
+    func interrupt(_ agent: Agent, force: Bool) async throws { try await live().interrupt(agent.ref, force: force) }
 
     func answer(_ agent: Agent, _ answer: RequestAnswer) async throws {
         try await live().answer(agent.ref, request: answer.request, decision: answer.decision,
