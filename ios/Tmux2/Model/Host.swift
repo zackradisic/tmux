@@ -72,7 +72,7 @@ enum HostStore {
     private static let allAgenthubKey = "hostsAgenthub2"
     /// Once: the home Mac first, this MacBook second (re-added if it was
     /// removed), so the list does not hang on a MacBook that is away.
-    private static let homeFirstKey = "hostsHomeFirst1"
+    private static let homeFirstKey = "hostsHomeFirst2"
     private static let homeAddress = "100.92.81.34"
     private static let macAddress = "100.85.119.5"
 
